@@ -1,8 +1,10 @@
 <script lang="ts">
     /**
      * @file +page.svelte
-     * @description [v2.0] 통합 일정 관리 페이지 (Schedule DB + 개인/사무실 결근계 + Tier 2 공휴일/사무실 일정 통합)
+     * @description [v3.0] 통합 일정 관리 페이지 (scheduleService 비즈니스 레이어 연동)
      * @route /v1/pages/schedule
+     * - 비즈니스 로직(등급별 권한 SSOT, 필터링, 작년 동월 추출, 폼/페이로드 변환)은
+     *   `$lib/services/scheduleService.ts`에 위임하고 이 파일은 UI 렌더링만 담당합니다.
      */
     import { onMount, untrack } from 'svelte';
     import Icon from '@iconify/svelte';
@@ -11,9 +13,24 @@
         type CalendarDayCell
     } from '$lib/components/Calendar.svelte';
     import RecurrenceEditor from './components/RecurrenceEditor.svelte';
-    import * as scheduleApi from '$lib/api/schedule';
+    import type { ScheduleCategory, ScheduleEventDto } from '$lib/api/schedule';
+    import {
+        SCHEDULE_CATEGORY_META,
+        buildCalendarEvents,
+        buildCopyLastYearForm,
+        buildEditScheduleForm,
+        canEditScheduleEvent,
+        createDefaultRecurrence,
+        createNewScheduleForm,
+        deleteScheduleById,
+        loadScheduleWorkspace,
+        resolveSchedulePermissions,
+        saveScheduleForm,
+        type ScheduleFormState,
+        type SchedulePermissions
+    } from '$lib/services/scheduleService';
     import { getAuthContext } from '$lib/runes/auth.svelte';
-    import { formatDDay, toLocalISOString } from '$lib/utils';
+    import { formatDDay } from '$lib/utils';
     import { formatApiError } from '$lib/utils/error';
     import { getKstTimeSnapshot, parseDateStrAsLocalDate } from '$lib/utils/serverTime';
     import { toast } from '$lib/runes/toast.svelte';
@@ -35,72 +52,32 @@
     let userRank = $state<number>(
         Number(auth?.user?.rank_level ?? auth?.user?.profile?.rank_level ?? 0)
     );
-    let isTier2 = $derived(userRank >= 2);
+    let permissions = $state<SchedulePermissions>(
+        resolveSchedulePermissions(
+            Number(auth?.user?.rank_level ?? auth?.user?.profile?.rank_level ?? 0)
+        )
+    );
 
-    let rawEvents = $state<any[]>([]);
-    let rawSchedules = $state<any[]>([]);
-    let myDayoffs = $state<any[]>([]);
-    let officeDayoffs = $state<any[]>([]);
-    /** 작년 동월(calYear - 1, calMonth) 중요 일정 목록 */
-    let lastYearImportantSchedules = $state<any[]>([]);
+    let rawEvents = $state<ScheduleEventDto[]>([]);
+    let rawSchedules = $state<ScheduleEventDto[]>([]);
+    let myDayoffs = $state<ScheduleEventDto[]>([]);
+    let officeDayoffs = $state<ScheduleEventDto[]>([]);
+    /** 작년 동월(calYear - 1, calMonth) 중요 일정 목록 (Lv.3+ 전용) */
+    let lastYearImportantSchedules = $state<ScheduleEventDto[]>([]);
     let loadingLastYear = $state(false);
 
     // 📌 상단 연/월 옆 캘린더 표시 필터 체크박스 ('개인일정' / '사무실 일정')
     let showPersonalEvents = $state(true);
     let showOfficeEvents = $state(true);
 
-    const CATEGORY_META: Record<string, { type: CalendarEvent['type']; badge: string }> = {
-        HOLIDAY: { type: 'HOLIDAY', badge: '공휴일' },
-        GLOBAL: { type: 'PRIMARY', badge: '전사공지' },
-        OFFICE: { type: 'INFO', badge: '사무실' },
-        DAYOFF: { type: 'WARNING', badge: '결근계' },
-        ATTENDANCE: { type: 'INFO', badge: '근태' },
-        PERSONAL: { type: 'SUCCESS', badge: '개인' }
-    };
-
-    /**
-     * 체크박스('개인일정', '사무실 일정')에 따라 달력에 표시할 이벤트 필터링
-     * - 공휴일(HOLIDAY)은 항상 표시
-     * - 개인일정: PERSONAL / ATTENDANCE / 본인 결근계(scope === 'PERSONAL')
-     * - 사무실 일정: OFFICE / GLOBAL / 사무실 직원 결근계(scope === 'OFFICE' 등)
-     */
+    // 서비스 레이어에서 권한 + 체크박스 기준으로 캘린더 이벤트 산출
     let calendarEvents = $derived<CalendarEvent[]>(
-        rawEvents
-            .filter((ev) => {
-                if (ev.is_holiday || ev.category === 'HOLIDAY') return true;
-                const isPersonal =
-                    ev.category === 'PERSONAL' ||
-                    ev.category === 'ATTENDANCE' ||
-                    (ev.source === 'DAYOFF' && (ev.scope === 'PERSONAL' || ev.user_id === auth?.user?.id));
-                const isOffice =
-                    ev.category === 'OFFICE' ||
-                    ev.category === 'GLOBAL' ||
-                    (ev.source === 'DAYOFF' && ev.scope !== 'PERSONAL' && ev.user_id !== auth?.user?.id);
-
-                if (isPersonal) return showPersonalEvents;
-                if (isOffice) return showOfficeEvents;
-                return showOfficeEvents;
-            })
-            .map((ev) => {
-                const meta = CATEGORY_META[ev.category] || { type: 'PRIMARY', badge: ev.category };
-                const isBg = ev.display_mode === 'background';
-                return {
-                    id: ev.id,
-                    date: ev.date,
-                    endDate: ev.endDate ?? undefined,
-                    title: ev.title,
-                    time: ev.time,
-                    type: ev.category === 'HOLIDAY' ? 'HOLIDAY' : isBg ? 'DANGER' : meta.type,
-                    display: isBg ? 'background' : 'bar',
-                    // 중요 일정(배경 강조)은 해당 날짜 칸 전체(100%) 배경색으로 적용
-                    bgPosition: isBg ? 'full' : 'auto',
-                    color: ev.color || undefined,
-                    badge: ev.source === 'DAYOFF' ? (ev.dayoff_status === 'APPROVED' ? '결근확정' : '결근대기') : meta.badge,
-                    isDday: Boolean(ev.is_dday),
-                    isHoliday: Boolean(ev.is_holiday || ev.category === 'HOLIDAY'),
-                    raw: ev
-                };
-            })
+        buildCalendarEvents(
+            rawEvents,
+            { showPersonal: showPersonalEvents, showOffice: showOfficeEvents },
+            auth?.user?.id,
+            permissions
+        )
     );
 
     let todayPersonalSchedules = $derived(
@@ -110,57 +87,32 @@
     let showAddModal = $state(false);
     let editingScheduleId = $state<number | null>(null);
     let timeMode = $state<'all-day' | 'timed'>('timed');
-    let newSchedule = $state({
+    let newSchedule = $state<ScheduleFormState>({
         title: '',
         color: '#3b82f6',
         content: '',
         start_at: '',
         end_at: '',
         is_all_day: false,
-        display_mode: 'bar' as 'bar' | 'background',
+        display_mode: 'bar',
         is_dday: false,
         importance: 1,
         category: 'PERSONAL',
-        recurrence: { freq: 'NONE', interval: 1, byDay: [] as string[], byMonthDay: null as number | null, until: null as string | null, count: null as number | null }
+        recurrence: createDefaultRecurrence()
     });
 
     async function loadMonthSchedules(y = calYear, mIdx = calMonth) {
         loading = true;
-        loadingLastYear = true;
-        const targetMonth = mIdx + 1;
-        const lastYearPrefix = `${y - 1}-${String(targetMonth).padStart(2, '0')}`;
+        loadingLastYear = permissions.canManageOffice;
         try {
-            // 현재 월 일정과 작년 동월 일정을 병렬 조회하여 참조용 중요 일정 카드 구성
-            const [res, lastYearRes] = await Promise.all([
-                scheduleApi.getSchedules({ year: y, month: targetMonth }),
-                scheduleApi.getSchedules({ year: y - 1, month: targetMonth }).catch(() => null)
-            ]);
-            rawEvents = res?.events || [];
-            rawSchedules = res?.schedules || [];
-            myDayoffs = res?.my_dayoffs || [];
-            officeDayoffs = res?.office_dayoffs || [];
-            if (typeof res?.user_rank === 'number') {
-                userRank = res.user_rank;
-            }
-
-            // 작년 동월 일정 중 중요 일정(배경 강조 또는 중요도 4 이상, 공휴일 제외)만 추출 및 날짜순 정렬
-            const prevSchedules: any[] = lastYearRes?.schedules || [];
-            const seen = new Set<string>();
-            lastYearImportantSchedules = prevSchedules
-                .filter((s) => {
-                    if (!s || s.category === 'HOLIDAY' || s.is_holiday) return false;
-                    const isImportant = s.display_mode === 'background' || Number(s.importance || 0) >= 4;
-                    if (!isImportant) return false;
-                    // 달력 패딩(전월/익월) 제외하고 정확히 작년 동월과 겹치는 일정만 필터링
-                    const startYm = String(s.date || '').slice(0, 7);
-                    const endYm = String(s.endDate || s.date || '').slice(0, 7);
-                    if (startYm !== lastYearPrefix && endYm !== lastYearPrefix) return false;
-                    const dedupKey = `${s.schedule_id ?? s.id}-${s.date}-${s.endDate || ''}`;
-                    if (seen.has(dedupKey)) return false;
-                    seen.add(dedupKey);
-                    return true;
-                })
-                .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+            const workspace = await loadScheduleWorkspace(y, mIdx, userRank);
+            rawEvents = workspace.events;
+            rawSchedules = workspace.schedules;
+            myDayoffs = workspace.myDayoffs;
+            officeDayoffs = workspace.officeDayoffs;
+            userRank = workspace.userRank;
+            permissions = workspace.permissions;
+            lastYearImportantSchedules = workspace.lastYearImportantSchedules;
         } catch (err) {
             toast.error(formatApiError(err, '일정을 불러오지 못했습니다.'));
         } finally {
@@ -169,114 +121,45 @@
         }
     }
 
-    /**
-     * 작년 동월 중요 일정을 올해 동월 날짜로 변환하여 신규 등록 모달에 바로 복사해 줍니다.
-     */
-    function copyLastYearScheduleToThisYear(s: any) {
+    function copyLastYearScheduleToThisYear(s: ScheduleEventDto) {
+        if (!permissions.writableCategories.length) return;
         editingScheduleId = null;
-        const shiftYear = (dateStr: string) => {
-            if (!dateStr || dateStr.length < 10) return `${calYear}-${String(calMonth + 1).padStart(2, '0')}-01`;
-            const rest = dateStr.slice(4); // '-MM-DD...'
-            return `${calYear}${rest}`;
-        };
-        const isAllDay = Boolean(s.is_all_day);
-        timeMode = isAllDay ? 'all-day' : 'timed';
-        const rawStart = isAllDay ? String(s.start_at || s.date).slice(0, 10) : String(s.start_at || `${s.date}T09:00`).slice(0, 16);
-        const rawEnd = isAllDay ? String(s.end_at || s.endDate || s.date).slice(0, 10) : String(s.end_at || s.start_at || `${s.date}T18:00`).slice(0, 16);
-
-        newSchedule = {
-            title: s.title || '',
-            color: s.color || '#ef4444',
-            content: s.content || '',
-            start_at: shiftYear(rawStart),
-            end_at: shiftYear(rawEnd),
-            is_all_day: isAllDay,
-            display_mode: s.display_mode === 'background' ? 'background' : 'bar',
-            is_dday: Boolean(s.is_dday),
-            importance: Number(s.importance || 4),
-            category: s.category || (isTier2 ? 'OFFICE' : 'PERSONAL'),
-            recurrence: { freq: 'NONE', interval: 1, byDay: [], byMonthDay: null, until: null, count: null }
-        };
+        const built = buildCopyLastYearForm(s, calYear, calMonth, permissions);
+        timeMode = built.timeMode;
+        newSchedule = built.form;
         showAddModal = true;
     }
 
-    function openAddModal(dateObj: Date, presetCategory = 'PERSONAL') {
+    function openAddModal(dateObj: Date, presetCategory: ScheduleCategory = 'PERSONAL') {
+        if (!permissions.writableCategories.length) {
+            toast.warning('일정 등록은 Lv.1 이상 권한이 필요합니다.');
+            return;
+        }
         editingScheduleId = null;
-        const iso = toLocalISOString(dateObj);
-        const dateOnly = iso.slice(0, 10);
-        const isAllDayPreset = presetCategory === 'HOLIDAY';
-        timeMode = isAllDayPreset ? 'all-day' : 'timed';
-        newSchedule = {
-            title: '',
-            color: presetCategory === 'HOLIDAY' ? '#ef4444' : presetCategory === 'OFFICE' ? '#0ea5e9' : '#3b82f6',
-            content: '',
-            start_at: isAllDayPreset ? dateOnly : iso,
-            end_at: isAllDayPreset ? dateOnly : iso,
-            is_all_day: isAllDayPreset,
-            display_mode: 'bar',
-            is_dday: false,
-            importance: presetCategory === 'HOLIDAY' || presetCategory === 'GLOBAL' ? 4 : 1,
-            category: presetCategory,
-            recurrence: { freq: 'NONE', interval: 1, byDay: [], byMonthDay: null, until: null, count: null }
-        };
+        const built = createNewScheduleForm(dateObj, presetCategory, permissions);
+        timeMode = built.timeMode;
+        newSchedule = built.form;
         showAddModal = true;
     }
 
-    function openEditModal(raw: any) {
+    function openEditModal(raw: ScheduleEventDto) {
+        if (!raw.schedule_id) return;
         editingScheduleId = raw.schedule_id;
-        timeMode = raw.is_all_day ? 'all-day' : 'timed';
-        const rec = raw.recurrence || {};
-        newSchedule = {
-            title: raw.title || '',
-            color: raw.color || '#3b82f6',
-            content: raw.content || '',
-            start_at: raw.is_all_day ? String(raw.start_at || raw.date).slice(0, 10) : String(raw.start_at || '').slice(0, 16),
-            end_at: raw.is_all_day ? String(raw.end_at || raw.endDate || raw.date).slice(0, 10) : String(raw.end_at || raw.start_at || '').slice(0, 16),
-            is_all_day: Boolean(raw.is_all_day),
-            display_mode: raw.display_mode === 'background' ? 'background' : 'bar',
-            is_dday: Boolean(raw.is_dday),
-            importance: Number(raw.importance || 1),
-            category: raw.category || 'PERSONAL',
-            recurrence: {
-                freq: rec.freq || 'NONE',
-                interval: rec.interval || 1,
-                byDay: Array.isArray(rec.byDay) ? rec.byDay : [],
-                byMonthDay: rec.byMonthDay ?? null,
-                until: rec.until ?? null,
-                count: rec.count ?? null
-            }
-        };
+        const built = buildEditScheduleForm(raw);
+        timeMode = built.timeMode;
+        newSchedule = built.form;
         showAddModal = true;
     }
 
     async function saveSchedule() {
-        const title = newSchedule.title.trim();
-        if (!title) {
+        if (!newSchedule.title.trim()) {
             toast.warning('일정 제목을 입력해 주세요.');
             return;
         }
         saving = true;
         try {
-            const payload = {
-                title,
-                content: newSchedule.content.trim() || null,
-                category: newSchedule.category,
-                color: newSchedule.color,
-                start_at: newSchedule.start_at,
-                end_at: newSchedule.end_at || newSchedule.start_at,
-                is_all_day: newSchedule.is_all_day || newSchedule.category === 'HOLIDAY',
-                display_mode: newSchedule.display_mode,
-                importance: newSchedule.importance,
-                is_dday: newSchedule.is_dday,
-                recurrence: newSchedule.recurrence
-            };
-            if (editingScheduleId) {
-                await scheduleApi.updateSchedule(editingScheduleId, payload);
-                toast.success('일정이 수정되었습니다.');
-            } else {
-                await scheduleApi.createSchedule(payload);
-                toast.success('일정이 등록되었습니다.');
-            }
+            const result = await saveScheduleForm(editingScheduleId, newSchedule, permissions);
+            toast.success(result.mode === 'updated' ? '일정이 수정되었습니다.' : '일정이 등록되었습니다.');
             showAddModal = false;
             await loadMonthSchedules(calYear, calMonth);
         } catch (err) {
@@ -291,7 +174,7 @@
         if (!confirm('이 일정을 삭제하시겠습니까?')) return;
         saving = true;
         try {
-            await scheduleApi.deleteSchedule(editingScheduleId);
+            await deleteScheduleById(editingScheduleId);
             toast.success('일정이 삭제되었습니다.');
             showAddModal = false;
             await loadMonthSchedules(calYear, calMonth);
@@ -303,18 +186,16 @@
     }
 
     function handleEventClick(ev: CalendarEvent, cell: CalendarDayCell) {
-        const raw = ev.raw;
+        const raw = ev.raw as ScheduleEventDto | undefined;
         if (!raw) return;
         if (raw.source === 'DAYOFF') {
             toast.info(`[결근계 · ${cell.dateStr}] ${raw.title}${raw.content ? ` — ${raw.content}` : ''}`);
             return;
         }
-        if (raw.source === 'SCHEDULE' && raw.schedule_id) {
-            if (raw.user_id === auth?.user?.id || (isTier2 && (raw.scope === 'OFFICE' || raw.scope === 'GLOBAL'))) {
-                openEditModal(raw);
-            } else {
-                toast.info(`[${cell.dateStr}] ${ev.title}`);
-            }
+        if (canEditScheduleEvent(raw, auth?.user?.id, permissions)) {
+            openEditModal(raw);
+        } else {
+            toast.info(`[${cell.dateStr}] ${ev.title}`);
         }
     }
 
@@ -336,7 +217,7 @@
                     <span class="h-2 w-2 animate-ping rounded-full bg-emerald-400"></span>
                     통합 일정 · 근태 캘린더
                 </span>
-                {#if isTier2}
+                {#if permissions.canManageOffice}
                     <span class="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[11px] font-black text-sky-700">
                         <Icon icon="solar:shield-check-bold-duotone" class="text-sm" />
                         사무실 · 공휴일 관제 권한
@@ -351,7 +232,7 @@
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            {#if isTier2}
+            {#if permissions.canManageOffice}
                 <button
                     type="button"
                     onclick={() => openAddModal(selectedDate ? parseDateStrAsLocalDate(selectedDate) : new Date(initialTodayDate), 'HOLIDAY')}
@@ -395,48 +276,59 @@
             subtitle="통합 업무 · 근태 캘린더"
             onMonthChange={(y, m) => loadMonthSchedules(y, m)}
             onEventClick={handleEventClick}
-            onAddEventClick={(dateStr) => openAddModal(parseDateStrAsLocalDate(dateStr))}
+            onAddEventClick={permissions.writableCategories.length > 0 ? (dateStr) => openAddModal(parseDateStrAsLocalDate(dateStr)) : undefined}
         >
             {#snippet headerLeftExtra()}
-                <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-                    <label class="flex cursor-pointer items-center gap-1.5 text-xs font-black text-slate-700 select-none">
-                        <input
-                            type="checkbox"
-                            bind:checked={showPersonalEvents}
-                            class="checkbox checkbox-xs checkbox-success rounded"
-                        />
-                        <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
-                        <span>개인일정</span>
-                    </label>
-                    <span class="h-3.5 w-px bg-slate-200"></span>
-                    <label class="flex cursor-pointer items-center gap-1.5 text-xs font-black text-slate-700 select-none">
-                        <input
-                            type="checkbox"
-                            bind:checked={showOfficeEvents}
-                            class="checkbox checkbox-xs checkbox-info rounded"
-                        />
-                        <span class="inline-block h-2 w-2 rounded-full bg-sky-500"></span>
-                        <span>사무실 일정</span>
-                    </label>
-                </div>
+                {#if permissions.canViewPersonal || permissions.canViewOffice}
+                    <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-1.5">
+                        {#if permissions.canViewPersonal}
+                            <label class="flex cursor-pointer items-center gap-1.5 text-xs font-black text-slate-700 select-none">
+                                <input
+                                    type="checkbox"
+                                    bind:checked={showPersonalEvents}
+                                    class="checkbox checkbox-xs checkbox-success rounded"
+                                />
+                                <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
+                                <span>개인일정</span>
+                            </label>
+                        {/if}
+                        {#if permissions.canViewPersonal && permissions.canViewOffice}
+                            <span class="h-3.5 w-px bg-slate-200"></span>
+                        {/if}
+                        {#if permissions.canViewOffice}
+                            <label class="flex cursor-pointer items-center gap-1.5 text-xs font-black text-slate-700 select-none">
+                                <input
+                                    type="checkbox"
+                                    bind:checked={showOfficeEvents}
+                                    class="checkbox checkbox-xs checkbox-info rounded"
+                                />
+                                <span class="inline-block h-2 w-2 rounded-full bg-sky-500"></span>
+                                <span>사무실 일정</span>
+                            </label>
+                        {/if}
+                    </div>
+                {/if}
             {/snippet}
             {#snippet headerRight()}
-                <button
-                    type="button"
-                    onclick={() => openAddModal(selectedDate ? parseDateStrAsLocalDate(selectedDate) : new Date(initialTodayDate))}
-                    class="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-blue-700 active:scale-95"
-                >
-                    <Icon icon="solar:add-circle-bold" class="text-sm" />
-                    <span>일정 추가</span>
-                </button>
+                {#if permissions.writableCategories.length > 0}
+                    <button
+                        type="button"
+                        onclick={() => openAddModal(selectedDate ? parseDateStrAsLocalDate(selectedDate) : new Date(initialTodayDate))}
+                        class="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-blue-700 active:scale-95"
+                    >
+                        <Icon icon="solar:add-circle-bold" class="text-sm" />
+                        <span>일정 추가</span>
+                    </button>
+                {/if}
             {/snippet}
         </Calendar>
     </main>
 
-    <!-- 하단 기능 카드 영역 (전면 한글화 + 깔끔한 대시보드 스타일) -->
+    <!-- 하단 기능 카드 영역 (권한별 분기 렌더링) -->
     <div class="flex flex-col gap-8">
 
-        <!-- 개인 집중 일정 & 내 결근계 확인 (사무실 관제 카드와 동일한 단일 풀폭 레이아웃) -->
+        <!-- 개인 집중 일정 & 내 결근계 확인 (Lv.1+ 전용) -->
+        {#if permissions.canViewPersonal}
         <section class="flex flex-col gap-5">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
@@ -511,9 +403,10 @@
                 </div>
             </div>
         </section>
+        {/if}
 
-        <!-- 사무실 · 공휴일 및 직원 결근계 관제 (권한자 전용) -->
-        {#if isTier2}
+        <!-- 사무실 · 공휴일 및 직원 결근계 관제 (Lv.3+ 전용) -->
+        {#if permissions.canManageOffice}
             <section class="flex flex-col gap-5">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
@@ -670,7 +563,7 @@
                                                         class="h-2 w-2 rounded-full"
                                                         style="background-color: {item.color || '#ef4444'};"
                                                     ></span>
-                                                    {CATEGORY_META[item.category]?.badge || item.category}
+                                                    {SCHEDULE_CATEGORY_META[item.category]?.badge || item.category}
                                                 </span>
                                             </div>
                                             <div class="text-sm font-black text-slate-900">{item.title}</div>
@@ -717,7 +610,7 @@
                                                         class="h-2 w-2 rounded-full"
                                                         style="background-color: {item.color || '#ef4444'};"
                                                     ></span>
-                                                    {CATEGORY_META[item.category]?.badge || item.category}
+                                                    {SCHEDULE_CATEGORY_META[item.category]?.badge || item.category}
                                                 </span>
                                             </td>
                                             <td class="px-3 py-2.5">
@@ -826,13 +719,9 @@
                         <div class="form-control w-full min-w-0">
                             <label for="sched-cat" class="label text-xs font-black text-slate-500"><span class="label-text">일정 분류</span></label>
                             <select id="sched-cat" class="select select-bordered w-full min-w-0 rounded-xl border-slate-200 bg-slate-50 font-bold" bind:value={newSchedule.category}>
-                                <option value="PERSONAL">🙋 개인 일정</option>
-                                <option value="ATTENDANCE">💼 근태 기록</option>
-                                {#if isTier2}
-                                    <option value="OFFICE">🏢 사무실 일정</option>
-                                    <option value="GLOBAL">📢 전사 공지</option>
-                                    <option value="HOLIDAY">🚩 공휴일 설정</option>
-                                {/if}
+                                {#each permissions.writableCategories as cat}
+                                    <option value={cat}>{SCHEDULE_CATEGORY_META[cat]?.label || cat}</option>
+                                {/each}
                             </select>
                         </div>
                     </div>
@@ -876,15 +765,17 @@
                                 {/each}
                             </div>
                         </div>
-                        <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 p-3 text-xs font-black text-rose-800">
-                            <input
-                                type="checkbox"
-                                class="checkbox checkbox-sm checkbox-error"
-                                checked={newSchedule.display_mode === 'background'}
-                                onchange={(e) => (newSchedule.display_mode = e.currentTarget.checked ? 'background' : 'bar')}
-                            />
-                            <span>중요 일정으로 강조 (선택 색상으로 날짜 칸 전체 채움 + 애니메이션)</span>
-                        </label>
+                        {#if permissions.canUseBackgroundMode}
+                            <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 p-3 text-xs font-black text-rose-800">
+                                <input
+                                    type="checkbox"
+                                    class="checkbox checkbox-sm checkbox-error"
+                                    checked={newSchedule.display_mode === 'background'}
+                                    onchange={(e) => (newSchedule.display_mode = e.currentTarget.checked ? 'background' : 'bar')}
+                                />
+                                <span>중요 일정으로 강조 (선택 색상으로 날짜 칸 전체 채움 + 애니메이션)</span>
+                            </label>
+                        {/if}
                     </div>
                     <div class="flex items-center justify-between rounded-[22px] border border-primary/10 bg-primary/5 p-5">
                         <div class="flex items-center gap-4">
