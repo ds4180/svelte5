@@ -1,6 +1,17 @@
-<script>
+<script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { toast } from '$lib/runes/toast.svelte';
+
+	interface ActiveBusItem {
+		id: string;
+		baseId: string;
+		x: number;
+		y: number;
+		facing: 1 | -1;
+		color: string;
+		status: 'waiting' | 'active' | 'finished';
+		stationId?: string;
+	}
 
 	let { data } = $props();
 
@@ -75,7 +86,7 @@
 	// - 1425 (14:25) → 865분
 	// - 0 (0:00) → 0분
 	// - 2359 (23:59) → 1439분
-	function timeToMinutes(hhmm) {
+	function timeToMinutes(hhmm: number): number {
 		const hours = Math.floor(hhmm / 100); // 시간 부분 추출
 		const minutes = hhmm % 100; // 분 부분 추출
 		return hours * 60 + minutes; // 총 분으로 변환
@@ -92,7 +103,7 @@
 
 	// 정거장 이름 → ID 매핑
 	// JSON 파일에 있는 모든 정거장 이름을 매핑해야 합니다
-	const stationNameToId = {
+	const stationNameToId: Record<string, string> = {
 		제주: 'A',
 		오일장: 'B',
 		하귀: 'C',
@@ -138,7 +149,7 @@
 					}
 					return id;
 				})
-				.filter((id) => id !== null); // null 제거
+				.filter((id): id is string => id !== null); // null 제거
 
 			// route와 times 길이 검증
 			if (mappedRoute.length !== trip.times.length) {
@@ -304,14 +315,13 @@
 	let playbackSpeed = $state(1);
 	// 슬라이더 드래그 중 여부 (재생 중 드래그 충돌 방지)
 	let isDraggingTime = $state(false);
-	/** @type {string | null} 선택된 버스 ID (하단 시간표 표시용) */
-	let selectedBusId = $state(null);
+	// 선택된 버스 ID (하단 시간표 표시용)
+	let selectedBusId = $state<string | null>(null);
 
 	// 애니메이션 프레임 ID (requestAnimationFrame 반환값)
-	let animationFrame;
+	let animationFrame: number | undefined;
 
-	/** @param {number} hhmm HHMM 숫자를 "HH:MM" 문자열로 변환 */
-	function formatHHMM(hhmm) {
+	function formatHHMM(hhmm: number): string {
 		const h = Math.floor(hhmm / 100);
 		const m = hhmm % 100;
 		return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -343,7 +353,7 @@
 	// - 각 trip의 첫 정거장(시작)과 마지막 정거장(종료)을 Set에 추가
 	// - Set을 배열로 변환하여 반환 (중복 제거됨)
 	let usedGarageStations = $derived.by(() => {
-		const garages = new Set();
+		const garages = new Set<string>();
 
 		busSchedules.forEach((bus) => {
 			bus.trips.forEach((trip) => {
@@ -373,12 +383,12 @@
 	// - 하단 라인 정거장 (y > 150): 정거장 아래쪽에 차고지
 	// - 같은 차고지에 여러 버스: 25px 간격으로 쌓임
 	let activeBuses = $derived.by(() => {
-		const buses = [];
+		const buses: ActiveBusItem[] = [];
 
 		// 각 정거장별 차고지에 있는 버스 수를 카운트
 		// Map<정거장ID, 버스수>
 		// 예: garageCount.get("A") = 2 → A 정거장에 2대 대기 중
-		const garageCount = new Map();
+		const garageCount = new Map<string, number>();
 
 		busSchedules.forEach((bus) => {
 			// busPlaced: 현재 버스가 이미 배치되었는지 추적
@@ -587,7 +597,9 @@
 		if (isPlaying) {
 			// 현재 재생 중이면 정지
 			isPlaying = false;
-			cancelAnimationFrame(animationFrame); // 애니메이션 프레임 취소
+			if (animationFrame !== undefined) {
+				cancelAnimationFrame(animationFrame); // 애니메이션 프레임 취소
+			}
 		} else {
 			// 현재 정지 중이면 재생
 			isPlaying = true;
@@ -620,23 +632,19 @@
 	const MAX_VIEWBOX_WIDTH = 1600; // 최소 약 70% 축소
 
 	let viewBox = $state({ ...DEFAULT_VIEWBOX });
-	/** @type {SVGSVGElement | undefined} */
-	let svgElement = $state();
+	let svgElement = $state<SVGSVGElement | undefined>();
 
 	let zoomPercent = $derived(Math.round((DEFAULT_VIEWBOX.width / viewBox.width) * 100));
 
-	/** @type {Map<number, { x: number, y: number }>} */
-	const activePointers = new Map();
+	const activePointers = new Map<number, { x: number; y: number }>();
 	let isPanning = $state(false);
 	let didPan = false;
 
 	/**
 	 * 특정 화면 좌표(또는 중앙)를 기준으로 viewBox 확대/축소
-	 * @param {number} factor 1보다 작으면 확대, 크면 축소
-	 * @param {number} [clientX]
-	 * @param {number} [clientY]
+	 * @param factor 1보다 작으면 확대, 크면 축소
 	 */
-	function zoomViewBox(factor, clientX, clientY) {
+	function zoomViewBox(factor: number, clientX?: number, clientY?: number) {
 		const nextWidth = Math.min(
 			MAX_VIEWBOX_WIDTH,
 			Math.max(MIN_VIEWBOX_WIDTH, viewBox.width * factor)
@@ -670,8 +678,7 @@
 		viewBox = { ...DEFAULT_VIEWBOX };
 	}
 
-	/** @param {PointerEvent} e */
-	function handleSvgPointerDown(e) {
+	function handleSvgPointerDown(e: PointerEvent) {
 		// 버튼 등 컨트롤 클릭은 무시
 		if (e.button !== 0 && e.pointerType === 'mouse') return;
 		activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -682,8 +689,7 @@
 		}
 	}
 
-	/** @param {PointerEvent} e */
-	function handleSvgPointerMove(e) {
+	function handleSvgPointerMove(e: PointerEvent) {
 		if (!activePointers.has(e.pointerId) || !svgElement) return;
 
 		const prev = activePointers.get(e.pointerId);
@@ -723,8 +729,7 @@
 		}
 	}
 
-	/** @param {PointerEvent} e */
-	function handleSvgPointerUp(e) {
+	function handleSvgPointerUp(e: PointerEvent) {
 		activePointers.delete(e.pointerId);
 		if (activePointers.size === 0) {
 			isPanning = false;
@@ -736,8 +741,7 @@
 		}
 	}
 
-	/** @param {WheelEvent} e */
-	function handleSvgWheel(e) {
+	function handleSvgWheel(e: WheelEvent) {
 		e.preventDefault();
 		const factor = e.deltaY > 0 ? 1.12 : 0.89;
 		zoomViewBox(factor, e.clientX, e.clientY);
@@ -757,15 +761,15 @@
 		busId: '' // 버스 ID
 	});
 
-	/** @param {{ baseId: string, id: string }} bus 버스 클릭 이벤트 핸들러 */
-	function handleBusClick(bus) {
+	function handleBusClick(bus: Pick<ActiveBusItem, 'baseId' | 'id'>) {
 		if (didPan) return;
 		selectedBusId = bus.baseId;
 		toast.info(`버스 선택됨: ${bus.id}`);
 	}
 
 	// 버스에 마우스 올렸을 때 (툴팁 표시)
-	function handleBusMouseEnter(event, bus) {
+	function handleBusMouseEnter(event: MouseEvent, bus: ActiveBusItem) {
+		if (!svgElement) return;
 		// ==========================================
 		// 툴팁 좌표 계산
 		// ==========================================
@@ -953,15 +957,17 @@
 			{#each tracks as [startId, endId]}
 				{@const s1 = stationMap.get(startId)}
 				{@const s2 = stationMap.get(endId)}
-				<line
-					x1={s1.x}
-					y1={s1.y}
-					x2={s2.x}
-					y2={s2.y}
-					stroke="#cbd5e1"
-					stroke-width="6"
-					stroke-linecap="round"
-				/>
+				{#if s1 && s2}
+					<line
+						x1={s1.x}
+						y1={s1.y}
+						x2={s2.x}
+						y2={s2.y}
+						stroke="#cbd5e1"
+						stroke-width="6"
+						stroke-linecap="round"
+					/>
+				{/if}
 			{/each}
 
 			<!-- 2. 정거장 (Nodes) 그리기 -->
@@ -992,17 +998,19 @@
 			<!-- 3. 차고지 영역 그리기 (한번 생성되면 계속 유지) -->
 			{#each usedGarageStations as stationId}
 				{@const station = stationMap.get(stationId)}
-				{@const isTopRow = station.y <= 150}
+				{#if station}
+					{@const isTopRow = station.y <= 150}
 
-				<!-- 간단한 차고지 표시 -->
-				<text
-					x={station.x}
-					y={isTopRow ? station.y - 22 : station.y + 30}
-					text-anchor="middle"
-					font-size="14"
-				>
-					🅿️
-				</text>
+					<!-- 간단한 차고지 표시 -->
+					<text
+						x={station.x}
+						y={isTopRow ? station.y - 22 : station.y + 30}
+						text-anchor="middle"
+						font-size="14"
+					>
+						🅿️
+					</text>
+				{/if}
 			{/each}
 
 			<!-- 4. 버스 그리기 -->
