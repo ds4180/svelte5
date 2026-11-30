@@ -16,7 +16,9 @@
 		buildDuplicateDriverSet,
 		DEFAULT_DISPATCH_SETTINGS,
 		DEFAULT_DRIVER_ASSIGN_COLORS,
-		evaluateDriverCompliance
+		evaluateDriverCompliance,
+		getSortedRouteDispatchRows,
+		type DispatchSortMode
 	} from '$lib/services/dispatchAdminService';
 
 	interface Props {
@@ -53,6 +55,8 @@
 	const duplicateDriverSet = $derived(
 		buildDuplicateDriverSet(dispatchRows, otherRouteAssignedDrivers, isHideRecommendations)
 	);
+	// 배차표 정렬 보기 모드: 'default'(기본 로번 순) | 'start_time'(출발 시간 순)
+	let sortMode = $state<DispatchSortMode>('default');
 
 	/** 배정 기사의 유형 판별: RESERVE(예비기사/고정차량 없음) | CROSS(타차 배정) | NORMAL */
 	function getDriverAssignKind(
@@ -82,9 +86,40 @@
 </script>
 
 <div class="w-full max-w-full lg:w-[580px] lg:flex-none xl:w-[620px]">
+	<!-- 배차표 상단 보기 순서 선택 라디오 (기본 보기 / 출발 시간 순 보기) -->
+	{#if dispatchRows.length > 0}
+		<div
+			class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-2xs"
+		>
+			<span class="text-xs font-extrabold text-slate-600">배차표 정렬</span>
+			<div class="flex items-center gap-4" role="radiogroup" aria-label="배차표 보기 순서">
+				<label class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-slate-700 select-none">
+					<input
+						type="radio"
+						name="dispatch-sort-mode"
+						value="default"
+						bind:group={sortMode}
+						class="radio radio-xs radio-primary"
+					/>
+					<span>기본 보기</span>
+				</label>
+				<label class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-slate-700 select-none">
+					<input
+						type="radio"
+						name="dispatch-sort-mode"
+						value="start_time"
+						bind:group={sortMode}
+						class="radio radio-xs radio-primary"
+					/>
+					<span>출발 시간 순 보기</span>
+				</label>
+			</div>
+		</div>
+	{/if}
+
 	{#each activeRoutesForRender as route (route.id)}
-		{@const routeRowsCount = dispatchRows.filter((row) => row.route_id === route.id).length}
-		{#if routeRowsCount > 0}
+		{@const routeRows = getSortedRouteDispatchRows(dispatchRows, route.id, sortMode)}
+		{#if routeRows.length > 0}
 			<div class="mb-6">
 				<div class="mb-2 flex items-center justify-between px-1">
 					<h3 class="flex items-center gap-1.5 text-sm font-extrabold text-slate-800">
@@ -94,7 +129,7 @@
 					<span
 						class="rounded border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] font-black tracking-wider text-indigo-700 uppercase"
 					>
-						{routeRowsCount}개 로번
+						{routeRows.length}개 로번
 					</span>
 				</div>
 
@@ -119,8 +154,7 @@
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-slate-200">
-							{#each dispatchRows as row (`${row.route_id}-${row.timetable_id}`)}
-								{#if row.route_id === route.id}
+							{#each routeRows as row (`${row.route_id}-${row.timetable_id}`)}
 									{@const todayKind = getDriverAssignKind(row.driver_name, row.vehicle_no)}
 									{@const tomorrowKind = getDriverAssignKind(
 										row.tomorrow_driver_name,
@@ -319,7 +353,6 @@
 											/>
 										</td>
 									</tr>
-								{/if}
 							{/each}
 						</tbody>
 					</table>

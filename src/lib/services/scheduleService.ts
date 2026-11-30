@@ -44,6 +44,7 @@ export interface SchedulePermissions {
 export interface ScheduleFilterState {
 	showPersonal: boolean;
 	showOffice: boolean;
+	showGlobal: boolean;
 }
 
 export interface ScheduleFormState {
@@ -221,7 +222,7 @@ export async function loadScheduleWorkspace(
 /**
  * 등급 권한(SSOT)과 상단 필터 체크박스 상태에 따라 Calendar 컴포넌트용 이벤트 목록을 생성합니다.
  * - 공휴일(HOLIDAY): 항상 표시 (Lv.0+)
- * - 전사 공지(GLOBAL): Lv.1+ 조회 가능하며 '사무실 일정' 체크박스와 독립적으로 항상 표시
+ * - 전사 일정(GLOBAL): Lv.1+ && showGlobal
  * - 개인 일정(PERSONAL / ATTENDANCE / 본인 DAYOFF): Lv.1+ && showPersonal
  * - 사무실 일정(OFFICE / 타인 사무실 DAYOFF): Lv.3+ && showOffice
  */
@@ -236,7 +237,7 @@ export function buildCalendarEvents(
 			if (ev.is_holiday || ev.category === 'HOLIDAY') return true;
 
 			if (ev.category === 'GLOBAL') {
-				return permissions.canViewGlobal;
+				return permissions.canViewGlobal && filters.showGlobal;
 			}
 
 			const isPersonal =

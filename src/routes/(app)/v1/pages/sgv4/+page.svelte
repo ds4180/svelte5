@@ -300,7 +300,7 @@
 
 	// 애니메이션 재생 상태 (true: 재생 중, false: 정지)
 	let isPlaying = $state(false);
-	// 시뮬레이션 배속 (-0.5x, 1x, 1.5x, 2x)
+	// 시뮬레이션 배속 (-0.5x, 0.5x, 1x, 1.5x, 2x)
 	let playbackSpeed = $state(1);
 	// 슬라이더 드래그 중 여부 (재생 중 드래그 충돌 방지)
 	let isDraggingTime = $state(false);
@@ -852,7 +852,7 @@
 					현재 시각
 				</button>
 				<div class="join ml-1">
-					{#each [-0.5, 1, 1.5, 2] as speed}
+					{#each [-0.5, 0.5, 1, 1.5, 2] as speed}
 						<button
 							class="btn join-item btn-xs md:btn-sm {playbackSpeed === speed
 								? 'btn-neutral'

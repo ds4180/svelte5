@@ -66,15 +66,16 @@
     let lastYearImportantSchedules = $state<ScheduleEventDto[]>([]);
     let loadingLastYear = $state(false);
 
-    // 📌 상단 연/월 옆 캘린더 표시 필터 체크박스 ('개인일정' / '사무실 일정')
+    // 📌 상단 연/월 옆 캘린더 표시 필터 체크박스 ('개인일정' / '사무실 일정' / '전사 일정')
     let showPersonalEvents = $state(true);
     let showOfficeEvents = $state(true);
+    let showGlobalEvents = $state(true);
 
     // 서비스 레이어에서 권한 + 체크박스 기준으로 캘린더 이벤트 산출
     let calendarEvents = $derived<CalendarEvent[]>(
         buildCalendarEvents(
             rawEvents,
-            { showPersonal: showPersonalEvents, showOffice: showOfficeEvents },
+            { showPersonal: showPersonalEvents, showOffice: showOfficeEvents, showGlobal: showGlobalEvents },
             auth?.user?.id,
             permissions
         )
@@ -279,7 +280,7 @@
             onAddEventClick={permissions.writableCategories.length > 0 ? (dateStr) => openAddModal(parseDateStrAsLocalDate(dateStr)) : undefined}
         >
             {#snippet headerLeftExtra()}
-                {#if permissions.canViewPersonal || permissions.canViewOffice}
+                {#if permissions.canViewPersonal || permissions.canViewOffice || permissions.canViewGlobal}
                     <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-1.5">
                         {#if permissions.canViewPersonal}
                             <label class="flex cursor-pointer items-center gap-1.5 text-xs font-black text-slate-700 select-none">
@@ -304,6 +305,20 @@
                                 />
                                 <span class="inline-block h-2 w-2 rounded-full bg-sky-500"></span>
                                 <span>사무실 일정</span>
+                            </label>
+                        {/if}
+                        {#if (permissions.canViewPersonal || permissions.canViewOffice) && permissions.canViewGlobal}
+                            <span class="h-3.5 w-px bg-slate-200"></span>
+                        {/if}
+                        {#if permissions.canViewGlobal}
+                            <label class="flex cursor-pointer items-center gap-1.5 text-xs font-black text-slate-700 select-none">
+                                <input
+                                    type="checkbox"
+                                    bind:checked={showGlobalEvents}
+                                    class="checkbox checkbox-xs checkbox-primary rounded"
+                                />
+                                <span class="inline-block h-2 w-2 rounded-full bg-blue-600"></span>
+                                <span>전사 일정</span>
                             </label>
                         {/if}
                     </div>

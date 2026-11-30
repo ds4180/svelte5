@@ -62,11 +62,38 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
 	preview_allow_draft: true
 };
 
+export type DispatchSortMode = 'default' | 'start_time';
+
 export function parseHhmmToMinutes(hhmm?: string | null): number | null {
 	const s = String(hhmm || '').trim();
 	const m = s.match(/^(\d{1,2}):(\d{2})$/);
 	if (!m) return null;
 	return Number(m[1]) * 60 + Number(m[2]);
+}
+
+/**
+ * 특정 노선의 배차 행 목록을 보기 모드(기본 보기 / 출발 시간 순 보기)에 맞춰 정렬 반환합니다.
+ * - 원본 DispatchRow 객체 참조를 유지하므로 양방향 바인딩 및 기사 배정 이벤트가 그대로 반영됩니다.
+ */
+export function getSortedRouteDispatchRows(
+	dispatchRows: DispatchRow[],
+	routeId: number | string,
+	sortMode: DispatchSortMode = 'default'
+): DispatchRow[] {
+	const filtered = dispatchRows.filter((row) => row.route_id === routeId);
+	if (sortMode !== 'start_time') {
+		return filtered;
+	}
+
+	return [...filtered].sort((a, b) => {
+		const aMin = parseHhmmToMinutes(a.start_time);
+		const bMin = parseHhmmToMinutes(b.start_time);
+		const aVal = aMin === null ? Number.POSITIVE_INFINITY : aMin;
+		const bVal = bMin === null ? Number.POSITIVE_INFINITY : bMin;
+		if (aVal !== bVal) return aVal - bVal;
+		// 출발 시각이 동일하거나 미입력인 경우 기존 로번(seq) 순으로 안정 정렬
+		return Number(a.seq ?? 0) - Number(b.seq ?? 0);
+	});
 }
 
 export interface DriverComplianceResult {
