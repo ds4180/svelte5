@@ -525,8 +525,10 @@ class OfflineSyncManager {
 		return `u:${uid}:${url}`;
 	}
 
+	#cacheWriteCount = 0;
+
 	/**
-	 * 8. 💾 [읽기 기억 장치] 온라인 GET 조회 성공 시 결과 캐싱 (사용자 ID 네임스페이스 격리)
+	 * 8. 💾 [읽기 기억 장치] 온라인 GET 조회 성공 시 결과 캐싱 (사용자 ID 네임스페이스 격리 + 상한/TTL 정리)
 	 */
 	async saveGetCache(url: string, data: any): Promise<void> {
 		if (!browser) return;
@@ -534,15 +536,70 @@ class OfflineSyncManager {
 		if (!db) return;
 
 		try {
-			const clonedData = JSON.parse(JSON.stringify(data));
+			const serialized = JSON.stringify(data);
+			// 대용량 응답(512KB 초과)은 오프라인 GET 캐시에서 제외하여 장기 사용 시 IndexedDB 비대화 방지
+			if (serialized.length > 512_000) return;
+
+			const clonedData = JSON.parse(serialized);
 			const tx = db.transaction(STORE_CACHE, 'readwrite');
 			tx.objectStore(STORE_CACHE).put({
 				url: this.#buildCacheKey(url),
 				data: clonedData,
 				updatedAt: Date.now()
 			});
+
+			// 20회 저장마다 오래된(24시간 초과) 또는 100건 초과 캐시 항목을 백그라운드 정리
+			this.#cacheWriteCount++;
+			if (this.#cacheWriteCount >= 20) {
+				this.#cacheWriteCount = 0;
+				void this.#pruneGetCache(db);
+			}
 		} catch {
-			// 직렬화 불가능한 응답은 무시
+			// 직렬화 불가능하거나 쿼터 초과 시 무시
+		}
+	}
+
+	async #pruneGetCache(db: IDBDatabase): Promise<void> {
+		const MAX_ENTRIES = 100;
+		const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+		const cutoff = Date.now() - MAX_AGE_MS;
+
+		try {
+			const tx = db.transaction(STORE_CACHE, 'readwrite');
+			const store = tx.objectStore(STORE_CACHE);
+			const req = store.getAll();
+			req.onsuccess = () => {
+				const items: Array<{ url: string; updatedAt?: number }> = req.result || [];
+				const staleKeys: string[] = [];
+				const freshItems: Array<{ url: string; updatedAt: number }> = [];
+
+				for (const item of items) {
+					const ts = Number(item.updatedAt || 0);
+					if (ts < cutoff) {
+						staleKeys.push(item.url);
+					} else {
+						freshItems.push({ url: item.url, updatedAt: ts });
+					}
+				}
+
+				if (freshItems.length > MAX_ENTRIES) {
+					freshItems.sort((a, b) => a.updatedAt - b.updatedAt);
+					const overflow = freshItems.length - MAX_ENTRIES;
+					for (let i = 0; i < overflow; i++) {
+						staleKeys.push(freshItems[i].url);
+					}
+				}
+
+				for (const key of staleKeys) {
+					try {
+						store.delete(key);
+					} catch {
+						// ignore
+					}
+				}
+			};
+		} catch {
+			// ignore
 		}
 	}
 

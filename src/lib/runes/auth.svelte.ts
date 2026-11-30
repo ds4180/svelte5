@@ -175,12 +175,16 @@ export class AuthState {
 			if (this !== fallbackAuth) {
 				fallbackAuth.user = userData;
 			}
-			if (userData) {
-				localStorage.setItem('auth_user', JSON.stringify(userData));
-				console.log('👤 [AuthState] User Synced:', userData.username);
-			} else {
-				localStorage.removeItem('auth_user');
-				console.log('👤 [AuthState] User Cleared.');
+			try {
+				if (userData) {
+					localStorage.setItem('auth_user', JSON.stringify(userData));
+					console.log('👤 [AuthState] User Synced:', userData.username);
+				} else {
+					localStorage.removeItem('auth_user');
+					console.log('👤 [AuthState] User Cleared.');
+				}
+			} catch (err) {
+				console.warn('⚠️ [AuthState] LocalStorage 동기화 건너뜀:', err);
 			}
 		}
 	}
@@ -197,9 +201,13 @@ export class AuthState {
 			if (activeClientAuth && activeClientAuth !== this) {
 				activeClientAuth.user = null;
 			}
-			localStorage.removeItem('auth_user');
-			localStorage.removeItem('accessToken');
-			localStorage.removeItem('refreshToken');
+			try {
+				localStorage.removeItem('auth_user');
+				localStorage.removeItem('accessToken');
+				localStorage.removeItem('refreshToken');
+			} catch {
+				// 스토리지 접근 불가 환경 무시
+			}
 			document.cookie = 'accessToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;';
 			document.cookie = 'refreshToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;';
 			console.log('👤 [AuthState] Context, Tokens & Cookies Completely Cleared.');

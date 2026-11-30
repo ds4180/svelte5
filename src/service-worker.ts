@@ -143,6 +143,37 @@ if (build.length > 0) {
 		}
 
 		async function respond(): Promise<Response> {
+			// [A-1] 현재 빌드에 없는 구버전 /_app/immutable/* 자산 요청 (배포 직후 구버전 HTML -> 신버전 SW 충돌)
+			//       CacheStorage를 거치지 않고 네트워크 직통 처리하여 404 시 클라이언트의 자동 복구 가드가 즉시 작동하도록 보장
+			if (!ASSET_SET.has(url.pathname) && url.pathname.startsWith('/_app/immutable/')) {
+				return await fetch(event.request);
+			}
+
+			// [B] SSR HTML 문서(navigate) / version.json / __data.json 은 CacheStorage 대기 없이 네트워크 직통 처리
+			//     (오프라인 navigate 실패 시에만 정적 /offline.html 폴백 -> HTML-JS 버전 스큐/하이드레이션 불일치 방지)
+			if (
+				event.request.mode === 'navigate' ||
+				url.pathname === '/_app/version.json' ||
+				url.pathname.endsWith('/__data.json')
+			) {
+				try {
+					return await fetch(event.request);
+				} catch (err) {
+					if (event.request.mode === 'navigate') {
+						try {
+							const cache = await caches.open(CACHE);
+							const offlinePage = await cache.match('/offline.html');
+							if (offlinePage) {
+								return offlinePage;
+							}
+						} catch {
+							// 캐시 조회 실패 시 원본 에러 전파
+						}
+					}
+					throw err;
+				}
+			}
+
 			const cache = await caches.open(CACHE);
 
 			// [A] 빌드된 해시 청크(build) 및 정적 파일(files)은 온디맨드 Cache-First로 응답·저장
@@ -156,37 +187,11 @@ if (build.length > 0) {
 					await cache.delete(url.pathname);
 				}
 
-				const networkResponse = await fetch(event.request);
+				const networkResponse = await fetch(event.request, { cache: 'no-cache' });
 				if (isCacheableAssetResponse(url.pathname, networkResponse)) {
 					cache.put(url.pathname, networkResponse.clone());
 				}
 				return networkResponse;
-			}
-
-			// [A-1] 현재 빌드에 없는 구버전 /_app/immutable/* 자산 요청 (배포 직후 구버전 HTML -> 신버전 SW 충돌)
-			//       캐시에 넣지 않고 네트워크 직통 처리하여 404 시 클라이언트의 자동 복구 가드가 즉시 작동하도록 보장
-			if (url.pathname.startsWith('/_app/immutable/')) {
-				return await fetch(event.request);
-			}
-
-			// [B] SSR HTML 문서(navigate) / version.json / __data.json 은 절대 캐시하지 않고 네트워크 직통 처리
-			//     (오프라인 navigate 실패 시에만 정적 /offline.html 폴백 -> HTML-JS 버전 스큐/하이드레이션 불일치 방지)
-			if (
-				event.request.mode === 'navigate' ||
-				url.pathname === '/_app/version.json' ||
-				url.pathname.endsWith('/__data.json')
-			) {
-				try {
-					return await fetch(event.request);
-				} catch (err) {
-					if (event.request.mode === 'navigate') {
-						const offlinePage = await cache.match('/offline.html');
-						if (offlinePage) {
-							return offlinePage;
-						}
-					}
-					throw err;
-				}
 			}
 
 			// [C] 그 외 정적/공개 GET 요청은 Network-First 수행 (HTML 응답은 캐시 오염 방지를 위해 제외)

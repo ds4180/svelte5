@@ -1,5 +1,27 @@
 import type { PageServerLoad } from './$types';
 
+const SSR_PREFETCH_TIMEOUT_MS = 3000;
+
+async function fetchJsonWithTimeout(
+	fetchFn: typeof fetch,
+	url: string,
+	timeoutMs = SSR_PREFETCH_TIMEOUT_MS
+): Promise<any | null> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), timeoutMs);
+	try {
+		const res = await fetchFn(url, { signal: controller.signal });
+		if (res.ok) {
+			return await res.json();
+		}
+	} catch {
+		// 타임아웃/네트워크 오류 시 클라이언트 폴백으로 넘겨 화면 전환 블로킹 방지
+	} finally {
+		clearTimeout(timer);
+	}
+	return null;
+}
+
 export const load: PageServerLoad = async ({ locals, fetch }) => {
 	const user = locals.user || null;
 	let dispatchBriefing = null;
@@ -10,40 +32,22 @@ export const load: PageServerLoad = async ({ locals, fetch }) => {
 		const rank = Number(user.rank_level ?? 0);
 		// 랭크 2: 기사 화면 전용 당일/명일 근무·휴무 브리핑 선조회
 		if (rank === 2) {
-			try {
-				const res = await fetch('/api/v1/custom/my-dispatch-briefing');
-				if (res.ok) {
-					dispatchBriefing = await res.json();
-				}
-			} catch {
-				// 브리핑 조회 실패 시에도 렌딩 페이지는 정상 렌더링
-			}
+			dispatchBriefing = await fetchJsonWithTimeout(fetch, '/api/v1/custom/my-dispatch-briefing');
 		} else if (rank >= 3) {
 			// 랭크 3+: 사무실/관리자 미니앱 요약 SSR 선조회 (+ 랭크 8+ 배차 작업률 병렬 선조회)
 			const tasks: Promise<void>[] = [
 				(async () => {
-					try {
-						const res = await fetch('/api/v1/miniapps/summary');
-						if (res.ok) {
-							initialMiniappSummary = await res.json();
-						}
-					} catch {
-						// 선조회 실패 시 클라이언트 ensureSummaryLoaded에서 1회 재시도
-					}
+					initialMiniappSummary = await fetchJsonWithTimeout(fetch, '/api/v1/miniapps/summary');
 				})()
 			];
 
 			if (rank >= 8) {
 				tasks.push(
 					(async () => {
-						try {
-							const res = await fetch('/api/v1/admin/dispatch/work-rates?days=10');
-							if (res.ok) {
-								initialDispatchWorkRates = await res.json();
-							}
-						} catch {
-							// 선조회 실패 시 클라이언트에서 1회 재시도
-						}
+						initialDispatchWorkRates = await fetchJsonWithTimeout(
+							fetch,
+							'/api/v1/admin/dispatch/work-rates?days=10'
+						);
 					})()
 				);
 			}

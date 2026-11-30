@@ -1,17 +1,53 @@
-<script>
-	/**
-	 * @file Chart.svelte
-	 * @description Chart.js 라이브러리를 사용한 Svelte 5 기반 차트 컴포넌트
-	 */
+<script module>
 	import { Chart, registerables } from 'chart.js';
 
-	// Chart.js 구성 요소 등록 및 한글/레이아웃 전역 기본값 설정
+	// Chart.js 구성 요소 등록 및 한글/레이아웃 전역 기본값은 모듈 로드 시 1회만 설정
 	Chart.register(...registerables);
 	Chart.defaults.font.family =
 		"'Noto Sans KR', 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
 	Chart.defaults.font.size = 14;
 	Chart.defaults.locale = 'ko-KR';
 	Chart.defaults.maintainAspectRatio = false;
+
+	/**
+	 * Chart.js 내부 변형(mutation)으로부터 원본 옵션·데이터 객체를 격리하기 위한 경량 깊은 복제
+	 * (tooltip/ticks 콜백 함수는 그대로 보존)
+	 * @param {any} value
+	 * @param {WeakMap<object, any>} [seen]
+	 * @returns {any}
+	 */
+	function cloneChartValue(value, seen = new WeakMap()) {
+		if (value === null || typeof value !== 'object') return value;
+		if (value instanceof Date) return new Date(value.getTime());
+		if (seen.has(value)) return seen.get(value);
+		if (Array.isArray(value)) {
+			/** @type {any[]} */
+			const arr = [];
+			seen.set(value, arr);
+			for (let i = 0; i < value.length; i++) {
+				arr[i] = cloneChartValue(value[i], seen);
+			}
+			return arr;
+		}
+		const proto = Object.getPrototypeOf(value);
+		if (proto !== Object.prototype && proto !== null) {
+			return value;
+		}
+		/** @type {Record<string, any>} */
+		const out = {};
+		seen.set(value, out);
+		for (const key of Object.keys(value)) {
+			out[key] = cloneChartValue(value[key], seen);
+		}
+		return out;
+	}
+</script>
+
+<script>
+	/**
+	 * @file Chart.svelte
+	 * @description Chart.js 라이브러리를 사용한 Svelte 5 기반 차트 컴포넌트
+	 */
 
 	/**
 	 * @type {{
@@ -35,33 +71,54 @@
 	/** @type {Chart | null} */
 	let myChart = null;
 
-	// 데이터, 옵션, 또는 차트 종류가 바뀔 때마다 차트 생성/업데이트
-	$effect(() => {
-		if (!canvasElement) return;
-
-		const nextType = $state.snapshot(type);
-		const nextData = $state.snapshot(data);
-		const nextOptions = $state.snapshot(options);
-
-		// Chart.js v4는 myChart.options = nextOptions 직접 대입 시 내부 리졸버 프록시가 깨질 수 있으므로,
-		// 타입이 변경되거나 옵션 객체가 바뀌는 초기 전환에서도 안전하게 인스턴스를 재생성·갱신합니다.
-		if (myChart && (/** @type {any} */ (myChart.config)).type !== nextType) {
+	function destroyChartInstance() {
+		if (!myChart) return;
+		try {
 			myChart.destroy();
+		} catch (err) {
+			console.warn('⚠️ [Chart] 인스턴스 정리 중 오류:', err);
+		} finally {
 			myChart = null;
 		}
+	}
 
-		if (myChart) {
-			myChart.data = nextData;
-			if (nextOptions && typeof nextOptions === 'object') {
-				Object.assign(myChart.options, nextOptions);
+	// 데이터, 옵션, 또는 차트 종류가 바뀔 때마다 차트 생성/업데이트
+	$effect(() => {
+		if (!canvasElement || !canvasElement.isConnected) return;
+
+		const nextType = $state.snapshot(type);
+		const nextData = cloneChartValue($state.snapshot(data));
+		const nextOptions = cloneChartValue($state.snapshot(options));
+
+		try {
+			// 차트 종류 또는 캔버스가 바뀌면 기존 축/플러그인 상태가 남지 않도록 안전 재생성
+			if (
+				myChart &&
+				((/** @type {any} */ (myChart.config)).type !== nextType || myChart.canvas !== canvasElement)
+			) {
+				destroyChartInstance();
 			}
-			myChart.update();
-		} else {
-			myChart = new Chart(canvasElement, {
-				type: nextType,
-				data: nextData,
-				options: nextOptions
-			});
+
+			if (myChart) {
+				myChart.data = nextData;
+				if (nextOptions && typeof nextOptions === 'object') {
+					myChart.options = nextOptions;
+				}
+				myChart.update();
+			} else {
+				const staleChart = Chart.getChart(canvasElement);
+				if (staleChart) {
+					staleChart.destroy();
+				}
+				myChart = new Chart(canvasElement, {
+					type: nextType,
+					data: nextData,
+					options: nextOptions
+				});
+			}
+		} catch (err) {
+			console.error('❌ [Chart] 렌더링/갱신 중 예외 발생 (안전 격리):', err);
+			destroyChartInstance();
 		}
 	});
 
@@ -69,31 +126,28 @@
 	$effect(() => {
 		let cancelled = false;
 		if (typeof document !== 'undefined' && document.fonts?.ready) {
-			document.fonts.ready.then(() => {
-				if (!cancelled && myChart) {
-					myChart.update('none');
-				}
-			});
+			document.fonts.ready
+				.then(() => {
+					if (!cancelled && myChart && canvasElement?.isConnected) {
+						try {
+							myChart.update('none');
+						} catch {
+							// 언마운트 경합 시 무시
+						}
+					}
+				})
+				.catch(() => {});
 		}
 		return () => {
 			cancelled = true;
 		};
 	});
 
-	// 부모 컨테이너 리사이즈 감지 (사이드바 개폐 대응) 및 언마운트 시 차트 정리
+	// 언마운트 시 차트 인스턴스 안전 정리 (responsive: true 리사이즈는 Chart.js 자체 ResizeObserver가 rAF로 처리)
 	$effect(() => {
 		if (!canvasElement) return;
-		const parent = canvasElement.parentElement;
-		const resizeObserver = new ResizeObserver(() => {
-			myChart?.resize();
-		});
-		if (parent) {
-			resizeObserver.observe(parent);
-		}
 		return () => {
-			resizeObserver.disconnect();
-			myChart?.destroy();
-			myChart = null;
+			destroyChartInstance();
 		};
 	});
 </script>

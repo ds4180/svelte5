@@ -283,7 +283,11 @@ export class AlertState {
 		expiresAt.setDate(expiresAt.getDate() + 1);
 		this.dismissedIds[String(id)] = expiresAt.toISOString();
 		if (browser) {
-			localStorage.setItem(this._dismissedStorageKey(), JSON.stringify(this.dismissedIds));
+			try {
+				localStorage.setItem(this._dismissedStorageKey(), JSON.stringify(this.dismissedIds));
+			} catch {
+				// QuotaExceededError 등 스토리지 쓰기 실패 격리
+			}
 		}
 		this.dismiss(id);
 	}
@@ -297,7 +301,11 @@ export class AlertState {
 		if (isExpired(expiresAt)) {
 			delete this.dismissedIds[String(id)];
 			if (browser) {
-				localStorage.setItem(this._dismissedStorageKey(), JSON.stringify(this.dismissedIds));
+				try {
+					localStorage.setItem(this._dismissedStorageKey(), JSON.stringify(this.dismissedIds));
+				} catch {
+					// 스토리지 쓰기 실패 격리
+				}
 			}
 			return false;
 		}
@@ -310,7 +318,11 @@ export class AlertState {
 	toggleQuietMode() {
 		this.isQuietMode = !this.isQuietMode;
 		if (browser) {
-			localStorage.setItem(this._quietStorageKey(), String(this.isQuietMode));
+			try {
+				localStorage.setItem(this._quietStorageKey(), String(this.isQuietMode));
+			} catch {
+				// 스토리지 쓰기 실패 격리
+			}
 		}
 	}
 

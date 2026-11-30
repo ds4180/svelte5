@@ -29,10 +29,23 @@ export const handleError: HandleClientError = ({ error, event, message }) => {
 	if (isChunkLoadError) {
 		const targetUrl = event?.url?.href || window.location.href;
 		const guardKey = `jeju_self_heal_${event?.url?.pathname || window.location.pathname}`;
+		const COOLDOWN_MS = 15_000;
 
-		// 무한 리로드 방지: 경로당 세션 내 1회만 자동 복구
-		if (!sessionStorage.getItem(guardKey)) {
-			sessionStorage.setItem(guardKey, String(Date.now()));
+		// 무한 리로드 방지: 경로당 15초 쿨다운 내 최대 1회 자동 복구 (장기 세션 영구 차단 방지)
+		let shouldReload = true;
+		try {
+			const now = Date.now();
+			const last = Number(sessionStorage.getItem(guardKey) || '0');
+			if (now - last < COOLDOWN_MS) {
+				shouldReload = false;
+			} else {
+				sessionStorage.setItem(guardKey, String(now));
+			}
+		} catch {
+			// 스토리지 접근 불가 환경에서도 1회 복구 허용
+		}
+
+		if (shouldReload) {
 			console.warn('🔄 [Self-Healing] 구버전 청크 로드 실패 -> 최신 버전으로 새로고침:', errMsg);
 			window.location.href = targetUrl;
 			return { message: '최신 화면 구성을 불러오는 중입니다...' };
