@@ -51,7 +51,8 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
 
 	try {
 		return await navigator.serviceWorker.register(SW_URL, {
-			type: 'classic'
+			type: 'classic',
+			updateViaCache: 'none'
 		});
 	} catch (err) {
 		console.warn('⚠️ [PWA] Service Worker 등록 실패:', err);

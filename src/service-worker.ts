@@ -133,42 +133,35 @@ if (build.length > 0) {
 
 		const url = new URL(event.request.url);
 
-		// 동일 출처가 아니거나, 백엔드 API(/api) 및 실시간 웹소켓(/ws)은 서비스 워커 캐시에서 제외
+		// 동일 출처가 아니거나, 백엔드 API(/api), 웹소켓(/ws),
+		// SvelteKit 클라이언트 전환 데이터(/__data.json), 버전 체크(/_app/version.json),
+		// 현재 빌드에 없는 구버전 /_app/immutable/* 청크는 SW가 가로채지 않고 브라우저 네이티브 네트워크로 직통 통과
 		if (
 			url.origin !== sw.location.origin ||
 			url.pathname.startsWith('/api') ||
-			url.pathname.startsWith('/ws')
+			url.pathname.startsWith('/ws') ||
+			url.pathname === '/_app/version.json' ||
+			url.pathname.endsWith('/__data.json') ||
+			(!ASSET_SET.has(url.pathname) && url.pathname.startsWith('/_app/immutable/'))
 		) {
 			return;
 		}
 
 		async function respond(): Promise<Response> {
-			// [A-1] 현재 빌드에 없는 구버전 /_app/immutable/* 자산 요청 (배포 직후 구버전 HTML -> 신버전 SW 충돌)
-			//       CacheStorage를 거치지 않고 네트워크 직통 처리하여 404 시 클라이언트의 자동 복구 가드가 즉시 작동하도록 보장
-			if (!ASSET_SET.has(url.pathname) && url.pathname.startsWith('/_app/immutable/')) {
-				return await fetch(event.request);
-			}
-
-			// [B] SSR HTML 문서(navigate) / version.json / __data.json 은 CacheStorage 대기 없이 네트워크 직통 처리
+			// [B] SSR HTML 문서(navigate)는 CacheStorage 대기 없이 네트워크 직통 처리
 			//     (오프라인 navigate 실패 시에만 정적 /offline.html 폴백 -> HTML-JS 버전 스큐/하이드레이션 불일치 방지)
-			if (
-				event.request.mode === 'navigate' ||
-				url.pathname === '/_app/version.json' ||
-				url.pathname.endsWith('/__data.json')
-			) {
+			if (event.request.mode === 'navigate') {
 				try {
 					return await fetch(event.request);
 				} catch (err) {
-					if (event.request.mode === 'navigate') {
-						try {
-							const cache = await caches.open(CACHE);
-							const offlinePage = await cache.match('/offline.html');
-							if (offlinePage) {
-								return offlinePage;
-							}
-						} catch {
-							// 캐시 조회 실패 시 원본 에러 전파
+					try {
+						const cache = await caches.open(CACHE);
+						const offlinePage = await cache.match('/offline.html');
+						if (offlinePage) {
+							return offlinePage;
 						}
+					} catch {
+						// 캐시 조회 실패 시 원본 에러 전파
 					}
 					throw err;
 				}

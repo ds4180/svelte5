@@ -88,7 +88,8 @@
 
 		const nextType = $state.snapshot(type);
 		const nextData = cloneChartValue($state.snapshot(data));
-		const nextOptions = cloneChartValue($state.snapshot(options));
+		// options에는 tooltip/ticks 콜백 함수가 포함될 수 있으므로 $state.snapshot 경고 방지를 위해 직접 안전 복제
+		const nextOptions = cloneChartValue(options);
 
 		try {
 			// 차트 종류 또는 캔버스가 바뀌면 기존 축/플러그인 상태가 남지 않도록 안전 재생성
