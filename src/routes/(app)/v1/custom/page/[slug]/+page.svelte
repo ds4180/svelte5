@@ -96,7 +96,7 @@
 						<div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50/90 p-3.5 text-xs">
 							<div class="mb-2 flex items-center justify-between font-black text-slate-700">
 								<span>최근 열람자 기록 ({viewers.length}건)</span>
-								<span class="text-[10px] font-semibold text-slate-400">24시간 중복 제외</span>
+								<span class="text-[10px] font-semibold text-slate-400">10분 중복 제외</span>
 							</div>
 							{#if viewersLoading}
 								<p class="py-2 text-slate-400">열람자 이력을 불러오는 중...</p>
