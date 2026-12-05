@@ -1,12 +1,10 @@
 <script lang="ts">
 	import { onMount, tick, mount, unmount } from 'svelte';
-	import Chart from '$lib/components/Chart.svelte';
-	import ImageSlider from '$lib/components/ImageSlider.svelte';
-	import { buildChartProps, parseSliderImages } from '$lib/components/tiptap/extensions';
 	import '$lib/components/tiptap/tiptap-blocks.css';
 	import ImageZoomLightbox from '$lib/components/ImageZoomLightbox.svelte';
 	import PdfCard from '$lib/components/PdfCard.svelte';
 	import VideoCard from '$lib/components/VideoCard.svelte';
+	import { hydrateWidgets, type HydrationHandle } from '$lib/widgets/registry';
 	import { pdfViewer } from '$lib/runes/pdfViewer.svelte';
 	import { videoViewer } from '$lib/runes/videoViewer.svelte';
 	import { textViewer } from '$lib/runes/textViewer.svelte';
@@ -41,7 +39,12 @@
 	function openImageAt(targetImg: HTMLImageElement) {
 		if (!container) return;
 		const imgs = Array.from(container.querySelectorAll<HTMLImageElement>('img'))
-			.filter((el) => !el.closest('[data-tiptap-slider]') && !el.closest('[data-media-card-host]'))
+			.filter(
+				(el) =>
+					!el.closest('[data-tiptap-slider]') &&
+					!el.closest('[data-media-card-host]') &&
+					!el.closest('[data-widget]')
+			)
 			.map((el) => ({
 				src: el.currentSrc || el.getAttribute('src') || '',
 				alt: el.getAttribute('alt') || '첨부 이미지'
@@ -132,8 +135,12 @@
 		}
 
 		if (target.tagName === 'IMG') {
-			// 슬라이더/미디어 카드 내부 이미지는 자체 뷰어가 처리하므로 SafeHtml 전역 라이트박스 제외
-			if (target.closest('[data-tiptap-slider]') || target.closest('[data-media-card-host]')) {
+			// 슬라이더/미디어 카드/동적 위젯 내부 이미지는 자체 뷰어가 처리하므로 SafeHtml 전역 라이트박스 제외
+			if (
+				target.closest('[data-tiptap-slider]') ||
+				target.closest('[data-media-card-host]') ||
+				target.closest('[data-widget]')
+			) {
 				return;
 			}
 			// 링크로 감싸진 이미지가 아니라면 상세 보기 라이트박스 실행
@@ -154,14 +161,61 @@
 		void currentHtml;
 
 		const mountedComponents: any[] = [];
+		let registryHandle: HydrationHandle | null = null;
 		let cancelled = false;
+
+		function groupMediaCardTrays(rootEl: HTMLElement) {
+			// 📎 Gmail 첨부 트레이 스타일: 연속된 PDF/동영상 카드들을 반응형 가로(flex-wrap) 컨테이너로 자동 그룹화
+			const cardHosts = Array.from(rootEl.querySelectorAll<HTMLElement>('[data-media-card-host]'));
+			const visitedHosts = new Set<HTMLElement>();
+			for (const host of cardHosts) {
+				if (visitedHosts.has(host) || !host.parentNode || host.parentElement?.classList.contains('media-card-tray')) {
+					continue;
+				}
+				const group: HTMLElement[] = [host];
+				visitedHosts.add(host);
+
+				let cursor: ChildNode | null = host.nextSibling;
+				while (cursor) {
+					if (cursor.nodeType === Node.TEXT_NODE && !(cursor.textContent || '').trim()) {
+						cursor = cursor.nextSibling;
+						continue;
+					}
+					if (
+						cursor.nodeType === Node.ELEMENT_NODE &&
+						(cursor as HTMLElement).hasAttribute('data-media-card-host')
+					) {
+						const nextHost = cursor as HTMLElement;
+						group.push(nextHost);
+						visitedHosts.add(nextHost);
+						cursor = nextHost.nextSibling;
+						continue;
+					}
+					break;
+				}
+
+				const tray = document.createElement('div');
+				tray.className = 'media-card-tray not-prose my-4 flex flex-wrap items-start gap-3';
+				host.parentNode.insertBefore(tray, host);
+				for (const item of group) {
+					item.className = 'w-full sm:w-auto';
+					tray.appendChild(item);
+				}
+			}
+		}
 
 		tick().then(() => {
 			if (cancelled || !container) return;
 
-			// 본문 내 클릭 가능한 일반 이미지에 확대 커서 및 접근성 힌트 부여 (슬라이더/카드 내부 제외)
+			// 본문 내 클릭 가능한 일반 이미지에 확대 커서 및 접근성 힌트 부여 (슬라이더/카드/위젯 내부 제외)
 			container.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
-				if (img.closest('[data-tiptap-slider]') || img.closest('[data-media-card-host]')) return;
+				if (
+					img.closest('[data-tiptap-slider]') ||
+					img.closest('[data-media-card-host]') ||
+					img.closest('[data-widget]')
+				) {
+					return;
+				}
 				if (!img.closest('a')) {
 					img.style.cursor = 'zoom-in';
 					if (!img.title) img.title = '클릭하여 크게 보기';
@@ -247,7 +301,7 @@
 				mountedComponents.push(instance);
 			});
 
-			// 본문 내 PDF / 동영상 링크 힌트 부여 및 PWA 새 창 열림 방지(target="_blank" 제거)
+			// 본문 내 PDF / 동영상 / 텍스트 링크 힌트 부여 및 PWA 새 창 열림 방지(target="_blank" 제거)
 			container.querySelectorAll<HTMLAnchorElement>('a').forEach((anchor) => {
 				const resolvedPdf = resolvePdfFromAnchor(anchor);
 				if (resolvedPdf?.isPdf) {
@@ -276,124 +330,23 @@
 				}
 			});
 
-			// 본문 내 [data-video-embed] 마커를 재사용 가능한 VideoCard로 하이드레이션
-			container.querySelectorAll<HTMLElement>('[data-video-embed]').forEach((el) => {
-				const videoUrl = (el.getAttribute('data-video-embed') || '').trim();
-				if (!videoUrl) return;
-				el.innerHTML = '';
-				el.setAttribute('data-media-card-host', 'video');
-				const instance = mount(VideoCard, {
-					target: el,
-					props: {
-						url: videoUrl,
-						title: el.getAttribute('data-title') || '',
-						downloadUrl: el.getAttribute('data-download-url') || '',
-						subtitle: el.getAttribute('data-subtitle') || '동영상'
+			// 🧩 동적 위젯 레지스트리 일괄 하이드레이션 (차트 · 슬라이더 · PDF/동영상 임베드 · 실시간 위젯)
+			const currentContainer = container;
+			registryHandle = hydrateWidgets(currentContainer, {
+				onComplete: () => {
+					if (!cancelled && currentContainer) {
+						groupMediaCardTrays(currentContainer);
 					}
-				});
-				mountedComponents.push(instance);
-			});
-
-			// 본문 내 [data-pdf-embed] 마커를 재사용 가능한 PdfCard로 하이드레이션
-			container.querySelectorAll<HTMLElement>('[data-pdf-embed]').forEach((el) => {
-				const pdfUrl = (el.getAttribute('data-pdf-embed') || '').trim();
-				if (!pdfUrl) return;
-				el.innerHTML = '';
-				el.setAttribute('data-media-card-host', 'pdf');
-				const instance = mount(PdfCard, {
-					target: el,
-					props: {
-						url: pdfUrl,
-						title: el.getAttribute('data-title') || '',
-						downloadUrl: el.getAttribute('data-download-url') || '',
-						subtitle: el.getAttribute('data-subtitle') || 'PDF 문서'
-					}
-				});
-				mountedComponents.push(instance);
-			});
-
-			// 📎 Gmail 첨부 트레이 스타일: 연속된 PDF/동영상 카드들을 반응형 가로(flex-wrap) 컨테이너로 자동 그룹화
-			const cardHosts = Array.from(container.querySelectorAll<HTMLElement>('[data-media-card-host]'));
-			const visitedHosts = new Set<HTMLElement>();
-			for (const host of cardHosts) {
-				if (visitedHosts.has(host) || !host.parentNode) continue;
-				const group: HTMLElement[] = [host];
-				visitedHosts.add(host);
-
-				let cursor: ChildNode | null = host.nextSibling;
-				while (cursor) {
-					if (cursor.nodeType === Node.TEXT_NODE && !(cursor.textContent || '').trim()) {
-						cursor = cursor.nextSibling;
-						continue;
-					}
-					if (
-						cursor.nodeType === Node.ELEMENT_NODE &&
-						(cursor as HTMLElement).hasAttribute('data-media-card-host')
-					) {
-						const nextHost = cursor as HTMLElement;
-						group.push(nextHost);
-						visitedHosts.add(nextHost);
-						cursor = nextHost.nextSibling;
-						continue;
-					}
-					break;
 				}
-
-				const tray = document.createElement('div');
-				tray.className = 'not-prose my-4 flex flex-wrap items-start gap-3';
-				host.parentNode.insertBefore(tray, host);
-				for (const item of group) {
-					item.className = 'w-full sm:w-auto';
-					tray.appendChild(item);
-				}
-			}
-
-			// 본문 내 [data-tiptap-slider] 마커를 반응형 ImageSlider 컴포넌트로 하이드레이션
-			container.querySelectorAll<HTMLElement>('[data-tiptap-slider]').forEach((el) => {
-				const images = parseSliderImages(el.getAttribute('data-images'));
-				if (images.length === 0) return;
-				el.innerHTML = '';
-				const instance = mount(ImageSlider, {
-					target: el,
-					props: {
-						images,
-						title: el.getAttribute('data-title') || '',
-						aspect: el.getAttribute('data-aspect') || '16/9',
-						autoplay: el.getAttribute('data-autoplay') === 'true',
-						intervalMs: Number(el.getAttribute('data-interval') || '4000') || 4000,
-						showThumbs: el.getAttribute('data-show-thumbs') !== 'false',
-						enableLightbox: true
-					}
-				});
-				mountedComponents.push(instance);
 			});
 
-			const chartNodes = container.querySelectorAll<HTMLElement>('[data-tiptap-chart]');
-			chartNodes.forEach((el) => {
-				el.innerHTML = '';
-				const canvasBox = document.createElement('div');
-				canvasBox.className = 'tiptap-chart-canvas';
-				el.appendChild(canvasBox);
-
-				const instance = mount(Chart, {
-					target: canvasBox,
-					props: buildChartProps({
-						chartType: el.getAttribute('data-chart-type') || 'bar',
-						title: el.getAttribute('data-title') || '',
-						labels: el.getAttribute('data-labels') || '',
-						values: el.getAttribute('data-values') || '',
-						datasets: el.getAttribute('data-datasets') || '',
-						horizontal: el.getAttribute('data-horizontal') === 'true',
-						stacked: el.getAttribute('data-stacked') === 'true',
-						showLegend: el.getAttribute('data-show-legend') !== 'false'
-					})
-				});
-				mountedComponents.push(instance);
-			});
+			// 동기 변환된 PDF/동영상 카드 트레이 즉시 그룹화
+			groupMediaCardTrays(currentContainer);
 		});
 
 		return () => {
 			cancelled = true;
+			registryHandle?.destroy();
 			mountedComponents.forEach((inst) => unmount(inst));
 		};
 	});

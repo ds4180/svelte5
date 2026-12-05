@@ -93,6 +93,17 @@
 		{
 			type: 'SYSTEM',
 			category: 'CORE',
+			appId: 'widgets',
+			minRank: 9,
+			title: '위젯 레지스트리',
+			desc: '본문(SafeHtml) 동적 위젯 활성화·열람 랭크 제어·스니펫 복사 및 라이브 샌드박스 (Lv.9 전용)',
+			link: '/v1/admin/widgets',
+			icon: 'mdi:widgets-outline',
+			color: 'bg-violet-600'
+		},
+		{
+			type: 'SYSTEM',
+			category: 'CORE',
 			appId: 'menu',
 			minRank: 8,
 			title: '메뉴 설정',

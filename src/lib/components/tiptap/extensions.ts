@@ -733,3 +733,110 @@ export const ImageSliderNode = Node.create({
 		};
 	}
 });
+
+
+/**
+ * 🧩 범용 실시간 위젯 노드 (<div data-widget="..." data-...></div>)
+ * - Tiptap 에디터에서 실시간 위젯 마커가 지워지지 않고 시각적 플레이스홀더 카드로 보존됩니다.
+ * - 실제 페이지(SafeHtml)에서는 widgetRegistry.ts가 해당 data-widget ID에 맞는 컴포넌트를 자동 마운트합니다.
+ */
+export const LiveWidgetNode = Node.create({
+	name: 'liveWidget',
+	group: 'block',
+	atom: true,
+	draggable: true,
+
+	addAttributes() {
+		return {
+			widget: { default: 'board-recent' },
+			slug: { default: 'notice' },
+			limit: { default: '5' },
+			title: { default: '' },
+			layout: { default: 'list' },
+			category: { default: '' }
+		};
+	},
+
+	parseHTML() {
+		return [
+			{
+				tag: 'div[data-widget]',
+				getAttrs: (el) => {
+					const dom = el as HTMLElement;
+					return {
+						widget: dom.getAttribute('data-widget') || 'board-recent',
+						slug: dom.getAttribute('data-slug') || 'notice',
+						limit: dom.getAttribute('data-limit') || '5',
+						title: dom.getAttribute('data-title') || '',
+						layout: dom.getAttribute('data-layout') || 'list',
+						category: dom.getAttribute('data-category') || ''
+					};
+				}
+			}
+		];
+	},
+
+	renderHTML({ HTMLAttributes }) {
+		const attrs: Record<string, string> = {
+			'data-widget': HTMLAttributes.widget || 'board-recent'
+		};
+		if (HTMLAttributes.slug) attrs['data-slug'] = String(HTMLAttributes.slug);
+		if (HTMLAttributes.limit) attrs['data-limit'] = String(HTMLAttributes.limit);
+		if (HTMLAttributes.title) attrs['data-title'] = String(HTMLAttributes.title);
+		if (HTMLAttributes.layout) attrs['data-layout'] = String(HTMLAttributes.layout);
+		if (HTMLAttributes.category) attrs['data-category'] = String(HTMLAttributes.category);
+		return ['div', mergeAttributes(attrs)];
+	},
+
+	addNodeView() {
+		return ({ node, getPos, editor }) => {
+			let currentNode = node;
+			const box = document.createElement('div');
+			box.className =
+				'my-3 flex items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/70 px-4 py-3 text-xs';
+			box.contentEditable = 'false';
+
+			const info = document.createElement('div');
+			info.className = 'min-w-0';
+
+			const updateInfo = (n: typeof node) => {
+				const w = n.attrs.widget || 'board-recent';
+				const t = n.attrs.title || `${n.attrs.slug || 'notice'} 최신글`;
+				const meta = `slug=${n.attrs.slug || 'notice'} · ${n.attrs.limit || 5}건 · ${n.attrs.layout || 'list'}`;
+				info.innerHTML = `<div class="font-black text-blue-900">🧩 실시간 위젯 [${w}] — ${t}</div><div class="mt-0.5 font-mono text-[11px] text-blue-600/80">${meta} (저장 후 페이지에서 실시간 렌더링)</div>`;
+			};
+			updateInfo(currentNode);
+
+			const delBtn = document.createElement('button');
+			delBtn.type = 'button';
+			delBtn.className =
+				'shrink-0 rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 cursor-pointer';
+			delBtn.textContent = '삭제';
+			delBtn.addEventListener('click', (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				const pos = typeof getPos === 'function' ? getPos() : null;
+				if (typeof pos === 'number') {
+					editor
+						.chain()
+						.focus()
+						.deleteRange({ from: pos, to: pos + currentNode.nodeSize })
+						.run();
+				}
+			});
+
+			box.appendChild(info);
+			box.appendChild(delBtn);
+
+			return {
+				dom: box,
+				update(updatedNode) {
+					if (updatedNode.type.name !== 'liveWidget') return false;
+					currentNode = updatedNode;
+					updateInfo(currentNode);
+					return true;
+				}
+			};
+		};
+	}
+});

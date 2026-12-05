@@ -1,0 +1,380 @@
+/**
+ * ============================================================================
+ * [동적 위젯 레지스트리 (src/lib/widgets/registry.ts)]
+ * ============================================================================
+ * 💡 Islands Architecture + Widget Registry 패턴 (SSOT):
+ * - SafeHtml은 개별 위젯 컴포넌트를 직접 import하지 않고 이 레지스트리만 순회합니다.
+ * - 각 위젯은 `load: () => import(...)`로 지연 로드되므로, 해당 위젯 마커가 실제 본문에
+ *   존재할 때만 JS 청크를 내려받습니다 (일반 글 초기 로딩 비용 0).
+ * - 도메인 전용 위젯은 `registerWidgets([...])`로 코어 코드를 건드리지 않고 플러그인 확장합니다.
+ */
+
+import { mount, unmount } from 'svelte';
+import { buildChartProps, parseSliderImages } from '$lib/components/tiptap/extensions';
+
+export type WidgetCategory = 'media' | 'data' | 'live' | 'layout';
+
+export interface WidgetDefinition {
+	id: string;
+	category: WidgetCategory;
+	label: string;
+	icon: string;
+	description: string;
+	selector: string;
+	load: () => Promise<{ default: any }>;
+	mapProps: (el: HTMLElement) => Record<string, any> | null;
+	/** 마운트 대상 내부에 별도 컨테이너가 필요한 경우 반환 (기본값: el 자체) */
+	prepareTarget?: (el: HTMLElement) => HTMLElement;
+}
+
+const registryMap = new Map<string, WidgetDefinition>();
+
+export function registerWidgets(defs: WidgetDefinition[]): void {
+	for (const def of defs) {
+		registryMap.set(def.id, def);
+	}
+}
+
+export function getWidgetCatalog(): WidgetDefinition[] {
+	return Array.from(registryMap.values());
+}
+
+/**
+ * 코어 기본 위젯 5종 등록 (기존 data-tiptap-* 마커 100% 하위 호환)
+ */
+registerWidgets([
+	{
+		id: 'chart',
+		category: 'data',
+		label: '차트',
+		icon: 'ph:chart-bar-bold',
+		description: '막대·선·원형·도넛 데이터 차트 (Chart.js)',
+		selector: '[data-tiptap-chart]',
+		load: () => import('$lib/components/Chart.svelte'),
+		prepareTarget: (el) => {
+			el.innerHTML = '';
+			const canvasBox = document.createElement('div');
+			canvasBox.className = 'tiptap-chart-canvas';
+			el.appendChild(canvasBox);
+			return canvasBox;
+		},
+		mapProps: (el) =>
+			buildChartProps({
+				chartType: el.getAttribute('data-chart-type') || 'bar',
+				title: el.getAttribute('data-title') || '',
+				labels: el.getAttribute('data-labels') || '',
+				values: el.getAttribute('data-values') || '',
+				datasets: el.getAttribute('data-datasets') || '',
+				horizontal: el.getAttribute('data-horizontal') === 'true',
+				stacked: el.getAttribute('data-stacked') === 'true',
+				showLegend: el.getAttribute('data-show-legend') !== 'false'
+			})
+	},
+	{
+		id: 'slider',
+		category: 'media',
+		label: '이미지 슬라이더',
+		icon: 'ph:slideshow-bold',
+		description: '여러 장의 사진을 스와이프 슬라이더로 표시',
+		selector: '[data-tiptap-slider]',
+		load: () => import('$lib/components/ImageSlider.svelte'),
+		mapProps: (el) => {
+			const images = parseSliderImages(el.getAttribute('data-images'));
+			if (images.length === 0) return null;
+			return {
+				images,
+				title: el.getAttribute('data-title') || '',
+				aspect: el.getAttribute('data-aspect') || '16/9',
+				autoplay: el.getAttribute('data-autoplay') === 'true',
+				intervalMs: Number(el.getAttribute('data-interval') || '4000') || 4000,
+				showThumbs: el.getAttribute('data-show-thumbs') !== 'false',
+				enableLightbox: true
+			};
+		}
+	},
+	{
+		id: 'pdf-embed',
+		category: 'media',
+		label: 'PDF 카드',
+		icon: 'ph:file-pdf-bold',
+		description: 'Gmail 스타일 PDF 1페이지 썸네일 미리보기 카드',
+		selector: '[data-pdf-embed]',
+		load: () => import('$lib/components/PdfCard.svelte'),
+		prepareTarget: (el) => {
+			el.innerHTML = '';
+			el.setAttribute('data-media-card-host', 'pdf');
+			return el;
+		},
+		mapProps: (el) => {
+			const url = (el.getAttribute('data-pdf-embed') || '').trim();
+			if (!url) return null;
+			return {
+				url,
+				title: el.getAttribute('data-title') || '',
+				downloadUrl: el.getAttribute('data-download-url') || '',
+				subtitle: el.getAttribute('data-subtitle') || 'PDF 문서'
+			};
+		}
+	},
+	{
+		id: 'video-embed',
+		category: 'media',
+		label: '동영상 카드',
+		icon: 'ph:video-camera-bold',
+		description: '16:9 첫 프레임 썸네일 동영상 스트리밍 카드',
+		selector: '[data-video-embed]',
+		load: () => import('$lib/components/VideoCard.svelte'),
+		prepareTarget: (el) => {
+			el.innerHTML = '';
+			el.setAttribute('data-media-card-host', 'video');
+			return el;
+		},
+		mapProps: (el) => {
+			const url = (el.getAttribute('data-video-embed') || '').trim();
+			if (!url) return null;
+			return {
+				url,
+				title: el.getAttribute('data-title') || '',
+				downloadUrl: el.getAttribute('data-download-url') || '',
+				subtitle: el.getAttribute('data-subtitle') || '동영상'
+			};
+		}
+	},
+	{
+		id: 'board-recent',
+		category: 'live',
+		label: '최신 게시물',
+		icon: 'ph:newspaper-bold',
+		description: '특정 게시판의 최신 글 목록을 실시간으로 표시',
+		selector: '[data-widget="board-recent"]',
+		load: () => import('$lib/widgets/BoardRecentWidget.svelte'),
+		mapProps: (el) => {
+			const slug = (el.getAttribute('data-slug') || 'notice').trim();
+			if (!slug) return null;
+			const rawLimit = Number(el.getAttribute('data-limit') || '5');
+			return {
+				slug,
+				limit: Number.isFinite(rawLimit) ? Math.max(1, Math.min(20, rawLimit)) : 5,
+				title: el.getAttribute('data-title') || '',
+				layout: el.getAttribute('data-layout') === 'card' ? 'card' : 'list',
+				category: el.getAttribute('data-category') || ''
+			};
+		}
+	}
+]);
+
+export interface WidgetRuntimePolicy {
+	engine_id?: string;
+	is_builtin?: boolean;
+	is_active: boolean;
+	min_read_rank: number;
+	allowed: boolean;
+	show_in_editor: boolean;
+	default_props?: Record<string, any>;
+	html_template?: string;
+}
+
+let cachedRuntimePolicies: Record<string, WidgetRuntimePolicy> | null = null;
+let cachedRuntimeAt = 0;
+let inflightRuntimePromise: Promise<Record<string, WidgetRuntimePolicy>> | null = null;
+const RUNTIME_CACHE_TTL_MS = 30_000;
+
+export function invalidateWidgetRuntimeCache(): void {
+	cachedRuntimePolicies = null;
+	cachedRuntimeAt = 0;
+	inflightRuntimePromise = null;
+}
+
+export async function loadWidgetRuntimePolicies(
+	force = false
+): Promise<Record<string, WidgetRuntimePolicy>> {
+	if (typeof window === 'undefined') return {};
+	const now = Date.now();
+	if (!force && cachedRuntimePolicies && now - cachedRuntimeAt < RUNTIME_CACHE_TTL_MS) {
+		return cachedRuntimePolicies;
+	}
+	if (!force && inflightRuntimePromise) {
+		return inflightRuntimePromise;
+	}
+
+	inflightRuntimePromise = fetch('/api/v1/admin/widgets/runtime', { credentials: 'include' })
+		.then(async (res) => {
+			if (!res.ok) return {};
+			const data = await res.json();
+			const policies = (data?.policies && typeof data.policies === 'object' ? data.policies : {}) as Record<
+				string,
+				WidgetRuntimePolicy
+			>;
+			cachedRuntimePolicies = policies;
+			cachedRuntimeAt = Date.now();
+			return policies;
+		})
+		.catch(() => cachedRuntimePolicies || {})
+		.finally(() => {
+			inflightRuntimePromise = null;
+		});
+
+	return inflightRuntimePromise;
+}
+
+export interface HydrationHandle {
+	destroy: () => void;
+}
+
+/**
+ * 주어진 DOM 컨테이너 내부에서 등록된 위젯 마커를 탐색하여
+ * 백엔드 런타임 정책(is_active · min_read_rank) 검증 후 비동기 지연 로드 + Svelte mount를 수행합니다.
+ * 반환된 handle.destroy() 호출 시 진행 중인 로드를 취소하고 마운트된 모든 위젯을 안전하게 unmount합니다.
+ */
+export function hydrateWidgets(
+	container: HTMLElement,
+	options?: { onComplete?: () => void }
+): HydrationHandle {
+	let cancelled = false;
+	const mountedInstances: any[] = [];
+
+	const run = async () => {
+		const defs = getWidgetCatalog();
+		const matchedPairs = defs
+			.map((def) => ({
+				def,
+				nodes: Array.from(container.querySelectorAll<HTMLElement>(def.selector))
+			}))
+			.filter((pair) => pair.nodes.length > 0);
+
+		const allCustomNodes = Array.from(container.querySelectorAll<HTMLElement>('[data-widget]')).filter((el) => {
+			const wid = (el.getAttribute('data-widget') || '').trim();
+			return Boolean(wid) && !registryMap.has(wid);
+		});
+
+		if (matchedPairs.length === 0 && allCustomNodes.length === 0) {
+			if (!cancelled) options?.onComplete?.();
+			return;
+		}
+
+		// 본문에 실제 위젯 마커가 존재할 때만 런타임 정책 1회 조회 (일반 글 네트워크 요청 0)
+		const policies = await loadWidgetRuntimePolicies();
+		if (cancelled) return;
+
+		const jobs: Promise<void>[] = [];
+
+		// 1) 내장 위젯 하이드레이션
+		for (const { def, nodes } of matchedPairs) {
+			const policy = policies[def.id];
+			if (policy && !policy.allowed) {
+				for (const el of nodes) {
+					el.innerHTML = '';
+					el.style.display = 'none';
+				}
+				continue;
+			}
+
+			const job = def
+				.load()
+				.then((mod) => {
+					if (cancelled) return;
+					const Component = mod?.default;
+					if (!Component) return;
+
+					for (const el of nodes) {
+						if (cancelled || !container.contains(el)) continue;
+						const rawProps = def.mapProps(el);
+						if (!rawProps) continue;
+
+						const mergedProps = {
+							...(policy?.default_props || {}),
+							...Object.fromEntries(
+								Object.entries(rawProps).filter(([, v]) => v !== undefined && v !== '')
+							)
+						};
+
+						const target = def.prepareTarget ? def.prepareTarget(el) : ((el.innerHTML = ''), el);
+						const instance = mount(Component, { target, props: mergedProps });
+						mountedInstances.push(instance);
+					}
+				})
+				.catch((err) => {
+					console.error(`[WidgetRegistry] 위젯 로드 실패 (${def.id}):`, err);
+				});
+
+			jobs.push(job);
+		}
+
+		// 2) 관리자 등록 커스텀 위젯 하이드레이션 (기존 엔진 프리셋 + HTML 템플릿)
+		if (allCustomNodes.length > 0) {
+			const customJob = Promise.all(
+				allCustomNodes.map(async (el) => {
+					const wid = (el.getAttribute('data-widget') || '').trim();
+					const policy = policies[wid];
+					if (!policy || !policy.allowed) {
+						el.innerHTML = '';
+						el.style.display = 'none';
+						return;
+					}
+
+					const engineId = policy.engine_id || 'html-template';
+					const datasetVars: Record<string, any> = {};
+					for (const [k, v] of Object.entries(el.dataset)) {
+						if (k !== 'widget' && v !== undefined && v !== '') {
+							datasetVars[k] = v;
+						}
+					}
+
+					if (engineId === 'html-template') {
+						const mod = await import('$lib/widgets/HtmlTemplateWidget.svelte');
+						if (cancelled || !container.contains(el)) return;
+						el.innerHTML = '';
+						const instance = mount(mod.default, {
+							target: el,
+							props: {
+								template: policy.html_template || '',
+								vars: { ...(policy.default_props || {}), ...datasetVars }
+							}
+						});
+						mountedInstances.push(instance);
+						return;
+					}
+
+					const baseDef = registryMap.get(engineId);
+					if (!baseDef) return;
+					const mod = await baseDef.load();
+					if (cancelled || !container.contains(el)) return;
+
+					const mapped = baseDef.mapProps(el) || {};
+					const mergedProps = {
+						...(policy.default_props || {}),
+						...Object.fromEntries(
+							Object.entries(mapped).filter(([, v]) => v !== undefined && v !== '')
+						),
+						...datasetVars
+					};
+					const target = baseDef.prepareTarget ? baseDef.prepareTarget(el) : ((el.innerHTML = ''), el);
+					const instance = mount(mod.default, { target, props: mergedProps });
+					mountedInstances.push(instance);
+				})
+			).then(() => {});
+			jobs.push(customJob);
+		}
+
+		await Promise.all(jobs);
+		if (!cancelled) {
+			options?.onComplete?.();
+		}
+	};
+
+	void run();
+
+	return {
+		destroy() {
+			cancelled = true;
+			while (mountedInstances.length > 0) {
+				const inst = mountedInstances.pop();
+				try {
+					unmount(inst);
+				} catch {
+					// ignore
+				}
+			}
+		}
+	};
+}

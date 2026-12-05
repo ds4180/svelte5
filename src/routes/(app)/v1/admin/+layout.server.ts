@@ -40,6 +40,7 @@ const PATH_TO_APP_ID: Record<string, string> = {
 	'/v1/admin/backup': 'backup',
 	'/v1/admin/config': 'config',
 	'/v1/admin/apps': 'apps',
+	'/v1/admin/widgets': 'widgets',
 	'/v1/admin/menu': 'menu',
 	'/v1/admin/services': 'services'
 };

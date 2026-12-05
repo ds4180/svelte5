@@ -24,6 +24,7 @@
 		ActionCardNode,
 		EmbedNode,
 		ImageSliderNode,
+		LiveWidgetNode,
 		parseChartDatasets
 	} from '$lib/components/tiptap/extensions';
 	import SliderBuilderModal from '$lib/components/tiptap/SliderBuilderModal.svelte';
@@ -202,7 +203,8 @@
 					DetailsNode,
 					ActionCardNode,
 					EmbedNode,
-					ImageSliderNode
+					ImageSliderNode,
+					LiveWidgetNode
 				],
 				content: content,
 				editorProps: {
