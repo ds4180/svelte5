@@ -23,7 +23,7 @@
 
 	type CatalogEntry = WidgetRuntimePolicy & { widget_id: string };
 
-	const EXCLUDED_NON_DATA_WIDGETS = new Set(['chart', 'slider', 'pdf-embed', 'video-embed']);
+	const EXCLUDED_NON_DATA_WIDGETS = new Set(['chart', 'slider', 'pdf-embed', 'video-embed', 'html-embed']);
 	const CATEGORY_LABELS: Record<string, string> = {
 		all: '전체',
 		live: '실시간',

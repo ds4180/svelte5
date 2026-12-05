@@ -32,6 +32,7 @@
 	import PdfViewerModal from '$lib/components/PdfViewerModal.svelte';
 	import VideoViewerModal from '$lib/components/VideoViewerModal.svelte';
 	import TextViewerModal from '$lib/components/TextViewerModal.svelte';
+	import HtmlViewerModal from '$lib/components/HtmlViewerModal.svelte';
 	import '$lib/icons/register';
 	import './layout.css';
 
@@ -195,10 +196,11 @@
 <!-- 💡 로그인 실패 안내("비밀번호 불일치") 등을 띄워야 하므로 전역에서 대기합니다. -->
 <Toast />
 
-<!-- 📄 전역 PDF / 🎬 동영상 / 📝 텍스트 미리보기 & 다운로드 모달 (데스크탑 · 모바일 · PWA 공통) -->
+<!-- 📄 전역 PDF / 🎬 동영상 / 📝 텍스트 / 🌐 HTML 미리보기 & 다운로드 모달 (데스크탑 · 모바일 · PWA 공통) -->
 <PdfViewerModal />
 <VideoViewerModal />
 <TextViewerModal />
+<HtmlViewerModal />
 
 <!-- 🎨 하위 시각 디자인 레이아웃((app) 또는 (auth)) 렌더링 -->
 {@render children()}

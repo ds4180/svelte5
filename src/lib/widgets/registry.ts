@@ -143,6 +143,30 @@ registerWidgets([
 		}
 	},
 	{
+		id: 'html-embed',
+		category: 'media',
+		label: 'HTML 문서 카드',
+		icon: 'ph:file-html-bold',
+		description: '업로드된 .html/.htm 문서를 Gmail 스타일 카드 + PWA 안전 샌드박스 모달로 표시',
+		selector: '[data-html-embed]',
+		load: () => import('$lib/components/HtmlCard.svelte'),
+		prepareTarget: (el) => {
+			el.innerHTML = '';
+			el.setAttribute('data-media-card-host', 'html');
+			return el;
+		},
+		mapProps: (el) => {
+			const url = (el.getAttribute('data-html-embed') || '').trim();
+			if (!url) return null;
+			return {
+				url,
+				title: el.getAttribute('data-title') || '',
+				downloadUrl: el.getAttribute('data-download-url') || '',
+				subtitle: el.getAttribute('data-subtitle') || 'HTML 문서'
+			};
+		}
+	},
+	{
 		id: 'board-recent',
 		category: 'live',
 		label: '최신 게시물',

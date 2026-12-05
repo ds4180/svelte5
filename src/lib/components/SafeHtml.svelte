@@ -4,6 +4,7 @@
 	import ImageZoomLightbox from '$lib/components/ImageZoomLightbox.svelte';
 	import PdfCard from '$lib/components/PdfCard.svelte';
 	import VideoCard from '$lib/components/VideoCard.svelte';
+	import HtmlCard from '$lib/components/HtmlCard.svelte';
 	import {
 		hydrateWidgets,
 		interpolateUserVarsInHtml,
@@ -13,10 +14,12 @@
 	import { pdfViewer } from '$lib/runes/pdfViewer.svelte';
 	import { videoViewer } from '$lib/runes/videoViewer.svelte';
 	import { textViewer } from '$lib/runes/textViewer.svelte';
+	import { htmlViewer } from '$lib/runes/htmlViewer.svelte';
 	import { toast } from '$lib/runes/toast.svelte';
 	import { downloadPdfFile, resolvePdfFromAnchor } from '$lib/utils/pdf';
 	import { downloadVideoFile, resolveVideoFromAnchor } from '$lib/utils/video';
 	import { downloadGenericMediaFile, resolveTextFromAnchor } from '$lib/utils/textFile';
+	import { resolveHtmlFromAnchor } from '$lib/utils/htmlFile';
 	import { sanitizeHtml } from '$lib/utils/sanitizeHtml';
 
 	/**
@@ -112,6 +115,26 @@
 						url: resolvedVideo.url,
 						title: resolvedVideo.title,
 						downloadUrl: resolvedVideo.downloadUrl
+					});
+				}
+				return;
+			}
+
+			// 🌐 HTML(.html/.htm) 링크 가로채기 → PWA 안전 HTML 샌드박스 모달 / 다운로드
+			const resolvedHtml = resolveHtmlFromAnchor(anchor);
+			if (resolvedHtml?.isHtml) {
+				e.preventDefault();
+				if (resolvedHtml.isDownload) {
+					downloadGenericMediaFile(resolvedHtml.url, resolvedHtml.title, {
+						downloadUrl: resolvedHtml.downloadUrl
+					}).catch((err: any) => {
+						toast.error(err?.message || 'HTML 파일 다운로드 중 오류가 발생했습니다.');
+					});
+				} else {
+					htmlViewer.open({
+						url: resolvedHtml.url,
+						title: resolvedHtml.title,
+						downloadUrl: resolvedHtml.downloadUrl
 					});
 				}
 				return;
@@ -316,7 +339,47 @@
 				mountedComponents.push(instance);
 			});
 
-			// 본문 내 PDF / 동영상 / 텍스트 링크 힌트 부여 및 PWA 새 창 열림 방지(target="_blank" 제거)
+			// 본문 내 전용 HTML 첨부 문단(예: Tiptap이 삽입한 "📎/📄/🌐 파일.html — 미리보기 · 다운로드")을
+			// Gmail 스타일 카드(HtmlCard)로 자동 업그레이드 (PdfCard/VideoCard와 동일 트레이에 배치)
+			container.querySelectorAll<HTMLParagraphElement>('p').forEach((p) => {
+				if (p.closest('[data-html-embed]') || p.closest('[data-pdf-embed]') || p.closest('[data-video-embed]')) return;
+				const anchors = Array.from(p.querySelectorAll<HTMLAnchorElement>('a'));
+				if (anchors.length === 0) return;
+
+				const htmlMatches = anchors
+					.map((a) => ({ anchor: a, info: resolveHtmlFromAnchor(a) }))
+					.filter(
+						(item): item is { anchor: HTMLAnchorElement; info: NonNullable<ReturnType<typeof resolveHtmlFromAnchor>> } =>
+							Boolean(item.info?.isHtml)
+					);
+				if (htmlMatches.length === 0) return;
+
+				const rawText = (p.textContent || '').trim();
+				const hasAttachmentPrefix = /^[📎📄🌐]/.test(rawText);
+				const hasPreviewAndDownload =
+					htmlMatches.some((m) => !m.info.isDownload) && htmlMatches.some((m) => m.info.isDownload);
+
+				if (!hasAttachmentPrefix && !hasPreviewAndDownload) return;
+
+				const primary = htmlMatches.find((m) => !m.info.isDownload) || htmlMatches[0];
+				const downloadMatch = htmlMatches.find((m) => m.info.isDownload);
+
+				const cardHost = document.createElement('div');
+				cardHost.setAttribute('data-media-card-host', 'html');
+				p.replaceWith(cardHost);
+
+				const instance = mount(HtmlCard, {
+					target: cardHost,
+					props: {
+						url: primary.info.url,
+						title: primary.info.title,
+						downloadUrl: downloadMatch?.info.url || primary.info.downloadUrl || ''
+					}
+				});
+				mountedComponents.push(instance);
+			});
+
+			// 본문 내 PDF / 동영상 / HTML / 텍스트 링크 힌트 부여 및 PWA 새 창 열림 방지(target="_blank" 제거)
 			container.querySelectorAll<HTMLAnchorElement>('a').forEach((anchor) => {
 				const resolvedPdf = resolvePdfFromAnchor(anchor);
 				if (resolvedPdf?.isPdf) {
@@ -334,6 +397,14 @@
 						anchor.removeAttribute('target');
 					}
 					if (!anchor.title) anchor.title = '클릭하여 동영상 재생';
+					return;
+				}
+				const resolvedHtml = resolveHtmlFromAnchor(anchor);
+				if (resolvedHtml?.isHtml && !resolvedHtml.isDownload) {
+					if (anchor.getAttribute('target') === '_blank') {
+						anchor.removeAttribute('target');
+					}
+					if (!anchor.title) anchor.title = '클릭하여 HTML 문서 미리보기';
 					return;
 				}
 				const resolvedText = resolveTextFromAnchor(anchor);
