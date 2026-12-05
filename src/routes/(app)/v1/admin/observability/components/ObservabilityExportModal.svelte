@@ -20,7 +20,7 @@
 		initialAppId?: string;
 		initialSeverity?: string;
 		initialQuery?: string;
-		appOptions?: string[];
+		appOptions?: Array<{ id: string; label: string }>;
 		maxRows?: number;
 		allowCsvExport?: boolean;
 	} = $props();
@@ -328,9 +328,8 @@
 					<div>
 						<label class="mb-1 block font-black text-slate-700" for="exp-app">앱 식별자</label>
 						<select id="exp-app" bind:value={appId} onchange={fetchPreview} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-							<option value="">전체 앱</option>
-							{#each appOptions as opt}
-								<option value={opt}>{opt}</option>
+							{#each appOptions as opt (opt.id)}
+								<option value={opt.id}>{opt.label}</option>
 							{/each}
 						</select>
 					</div>

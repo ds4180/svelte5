@@ -538,7 +538,7 @@
 	initialAppId={appFilter}
 	initialSeverity={severityFilter}
 	initialQuery={searchKeyword}
-	appOptions={summary?.app_options || []}
+	{appOptions}
 	maxRows={obsSettings.csv_export_max_rows}
 	allowCsvExport={obsSettings.allow_csv_export}
 />
