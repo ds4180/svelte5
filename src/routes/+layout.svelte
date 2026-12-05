@@ -29,6 +29,9 @@
 	import { initAudioUnlocker } from '$lib/utils/sound';
 	import Alert from '$lib/components/Alert.svelte';
 	import Toast from '$lib/components/Toast.svelte';
+	import PdfViewerModal from '$lib/components/PdfViewerModal.svelte';
+	import VideoViewerModal from '$lib/components/VideoViewerModal.svelte';
+	import TextViewerModal from '$lib/components/TextViewerModal.svelte';
 	import '$lib/icons/register';
 	import './layout.css';
 
@@ -191,6 +194,11 @@
 <!-- 🍞 시스템 기본 알림 레이어 (우측 하단 API/네트워크 오류 및 작업 피드백) -->
 <!-- 💡 로그인 실패 안내("비밀번호 불일치") 등을 띄워야 하므로 전역에서 대기합니다. -->
 <Toast />
+
+<!-- 📄 전역 PDF / 🎬 동영상 / 📝 텍스트 미리보기 & 다운로드 모달 (데스크탑 · 모바일 · PWA 공통) -->
+<PdfViewerModal />
+<VideoViewerModal />
+<TextViewerModal />
 
 <!-- 🎨 하위 시각 디자인 레이아웃((app) 또는 (auth)) 렌더링 -->
 {@render children()}

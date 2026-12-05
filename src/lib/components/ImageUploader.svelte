@@ -174,7 +174,7 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<label class="btn btn-outline btn-sm gap-2">
 			<span class="text-lg">📁</span> 파일 선택
-			<input type="file" class="hidden" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" {multiple} onchange={handleFileChange} />
+			<input type="file" class="hidden" accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" {multiple} onchange={handleFileChange} />
 		</label>
 
 		{#if allowPersonalPicker && auth.user?.id}

@@ -88,6 +88,25 @@
 		}
 	});
 
+	// 🖼️ 반응형 인라인·크기·정렬 지원 이미지 확장 (데스크탑/모바일 자동 대응)
+	const ResponsiveImage = Image.extend({
+		addAttributes() {
+			return {
+				...this.parent?.(),
+				width: {
+					default: null,
+					parseHTML: (el) => el.getAttribute('data-width') || null,
+					renderHTML: (attrs) => (attrs.width ? { 'data-width': attrs.width } : {})
+				},
+				align: {
+					default: 'inline',
+					parseHTML: (el) => el.getAttribute('data-align') || 'inline',
+					renderHTML: (attrs) => (attrs.align ? { 'data-align': attrs.align } : {})
+				}
+			};
+		}
+	});
+
 	let {
 		content = $bindable(''),
 		content_json = $bindable(null),
@@ -104,6 +123,9 @@
 	let isMounted = $state(false);
 	let isTableActive = $state(false);
 	let isCalloutActive = $state(false);
+	let isImageActive = $state(false);
+	let activeImageWidth = $state(null);
+	let activeImageAlign = $state('inline');
 	let showUploadModal = $state(false);
 	let showPersonalPicker = $state(false);
 	let activeBlockModal = $state(/** @type {'chart' | 'action' | 'embed' | null} */ (null));
@@ -157,8 +179,9 @@
 						openOnClick: false,
 						HTMLAttributes: { target: '_blank', class: 'link link-primary' }
 					}),
-					Image.configure({
-						HTMLAttributes: { class: 'max-w-full h-auto rounded-lg shadow-md my-4 transition-all hover:scale-[1.02]' }
+					ResponsiveImage.configure({
+						inline: true,
+						HTMLAttributes: { class: 'tiptap-responsive-img rounded-lg shadow-md transition-all' }
 					}),
 					Table.configure({ resizable: true }),
 					TableRow,
@@ -193,6 +216,13 @@
 					if (tableActive !== isTableActive) isTableActive = tableActive;
 					const calloutActive = e.isActive('callout');
 					if (calloutActive !== isCalloutActive) isCalloutActive = calloutActive;
+					const imgActive = e.isActive('image');
+					isImageActive = imgActive;
+					if (imgActive) {
+						const attrs = e.getAttributes('image');
+						activeImageWidth = attrs?.width || null;
+						activeImageAlign = attrs?.align || 'inline';
+					}
 				},
 				onUpdate: ({ editor: e }) => {
 					const html = e.getHTML();
@@ -203,6 +233,13 @@
 					if (tableActive !== isTableActive) isTableActive = tableActive;
 					const calloutActive = e.isActive('callout');
 					if (calloutActive !== isCalloutActive) isCalloutActive = calloutActive;
+					const imgActive = e.isActive('image');
+					isImageActive = imgActive;
+					if (imgActive) {
+						const attrs = e.getAttributes('image');
+						activeImageWidth = attrs?.width || null;
+						activeImageAlign = attrs?.align || 'inline';
+					}
 				},
 				onCreate: ({ editor: e }) => {
 					console.log('[Tiptap] 에디터 생성 완료');
@@ -263,6 +300,16 @@
 		if (url) {
 			editor?.chain().focus().setImage({ src: url }).run();
 		}
+	};
+
+	const setImageWidth = (width) => {
+		editor?.chain().focus().updateAttributes('image', { width }).run();
+		activeImageWidth = width;
+	};
+
+	const setImageAlign = (align) => {
+		editor?.chain().focus().updateAttributes('image', { align }).run();
+		activeImageAlign = align;
 	};
 
 	const insertTable = () => {
@@ -410,11 +457,35 @@
 			const safeUrl = escapeHtml(url);
 			const safeName = escapeHtml(name);
 			const isImage = asset.category === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
+			const isPdf = asset.mime_type === 'application/pdf' || /\.pdf$/i.test(name);
+			const isVideo =
+				asset.category === 'video' ||
+				(asset.mime_type || '').startsWith('video/') ||
+				/\.(mp4|webm|mov|m4v|ogg)$/i.test(name);
+			const isText =
+				(asset.mime_type || '').startsWith('text/plain') ||
+				(asset.mime_type || '').startsWith('text/csv') ||
+				/\.(txt|csv|md|log|json)$/i.test(name);
+			const downloadUrl = url.includes('?') ? `${url}&download=1` : `${url}?download=1`;
+			const safeDownloadUrl = escapeHtml(downloadUrl);
+
 			if (isImage) {
 				htmlParts.push(`<p><img src="${safeUrl}" alt="${safeName}" /></p>`);
+			} else if (isPdf) {
+				htmlParts.push(
+					`<p>📄 <strong>${safeName}</strong> — <a href="${safeUrl}" data-pdf-preview="${safeUrl}" data-pdf-title="${safeName}">미리보기</a> · <a href="${safeDownloadUrl}" download="${safeName}">다운로드</a></p>`
+				);
+			} else if (isVideo) {
+				htmlParts.push(
+					`<p>🎬 <strong>${safeName}</strong> — <a href="${safeUrl}" data-video-preview="${safeUrl}" data-video-title="${safeName}">미리보기</a> · <a href="${safeDownloadUrl}" download="${safeName}">다운로드</a></p>`
+				);
+			} else if (isText) {
+				htmlParts.push(
+					`<p>📝 <strong>${safeName}</strong> — <a href="${safeUrl}" data-text-preview="${safeUrl}" data-text-title="${safeName}">미리보기</a> · <a href="${safeDownloadUrl}" download="${safeName}">다운로드</a></p>`
+				);
 			} else {
 				htmlParts.push(
-					`<p>📎 <strong>${safeName}</strong> — <a href="${safeUrl}" target="_blank" rel="noopener noreferrer">미리보기</a> · <a href="${safeUrl}" download="${safeName}">다운로드</a></p>`
+					`<p>📎 <strong>${safeName}</strong> — <a href="${safeUrl}" target="_blank" rel="noopener noreferrer">미리보기</a> · <a href="${safeDownloadUrl}" download="${safeName}">다운로드</a></p>`
 				);
 			}
 		}
@@ -745,6 +816,32 @@
 					<button type="button" onclick={() => insertCallout('danger')} class="table-btn">위험(빨강)</button>
 					<button type="button" onclick={() => insertCallout('success')} class="table-btn">완료(초록)</button>
 					<button type="button" onclick={() => editor?.chain().focus().lift('callout').run()} class="table-btn text-rose-600">박스 해제</button>
+				</div>
+			{/if}
+
+			{#if isImageActive}
+				<div class="flex flex-wrap items-center gap-1 border-t border-emerald-200 bg-emerald-50/90 px-3 py-1.5 text-xs">
+					<span class="mr-1 font-bold text-emerald-800">이미지 크기:</span>
+					{#each [{ label: '25%', val: '25%' }, { label: '50%', val: '50%' }, { label: '75%', val: '75%' }, { label: '100%', val: '100%' }, { label: '자동', val: null }] as opt}
+						<button
+							type="button"
+							onclick={() => setImageWidth(opt.val)}
+							class="table-btn {activeImageWidth === opt.val ? 'bg-emerald-600! text-white! border-emerald-600!' : ''}"
+						>
+							{opt.label}
+						</button>
+					{/each}
+					<div class="mx-1 h-4 w-px bg-emerald-200"></div>
+					<span class="mr-1 font-bold text-emerald-800">배치:</span>
+					{#each [{ label: '인라인(나란히)', val: 'inline' }, { label: '왼쪽', val: 'left' }, { label: '가운데', val: 'center' }, { label: '오른쪽', val: 'right' }] as opt}
+						<button
+							type="button"
+							onclick={() => setImageAlign(opt.val)}
+							class="table-btn {activeImageAlign === opt.val ? 'bg-emerald-600! text-white! border-emerald-600!' : ''}"
+						>
+							{opt.label}
+						</button>
+					{/each}
 				</div>
 			{/if}
 		</div>

@@ -134,10 +134,12 @@ if (build.length > 0) {
 		const url = new URL(event.request.url);
 
 		// 동일 출처가 아니거나, 백엔드 API(/api), 웹소켓(/ws),
+		// Range 요청(PDF/비디오 스트리밍 HTTP 206 — Cache API 미지원),
 		// SvelteKit 클라이언트 전환 데이터(/__data.json), 버전 체크(/_app/version.json),
 		// 현재 빌드에 없는 구버전 /_app/immutable/* 청크는 SW가 가로채지 않고 브라우저 네이티브 네트워크로 직통 통과
 		if (
 			url.origin !== sw.location.origin ||
+			event.request.headers.has('range') ||
 			url.pathname.startsWith('/api') ||
 			url.pathname.startsWith('/ws') ||
 			url.pathname === '/_app/version.json' ||

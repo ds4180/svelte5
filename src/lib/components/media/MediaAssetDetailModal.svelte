@@ -10,6 +10,12 @@
 	import Icon from '@iconify/svelte';
 	import { fade, fly } from 'svelte/transition';
 	import { portal } from '$lib/actions/portal';
+	import { pdfViewer } from '$lib/runes/pdfViewer.svelte';
+	import { videoViewer } from '$lib/runes/videoViewer.svelte';
+	import { textViewer } from '$lib/runes/textViewer.svelte';
+	import { isPdfAsset } from '$lib/utils/pdf';
+	import { isVideoAsset } from '$lib/utils/video';
+	import { isTextAsset } from '$lib/utils/textFile';
 	import { getSecureMediaUrl, type MediaAssetLike } from '$lib/config/media';
 	import { formatBytes, formatDate } from '$lib/utils';
 
@@ -315,6 +321,73 @@
 							{currentImageIndex + 1} / {imageAssets.length}
 						</div>
 					{/if}
+				{:else if isPdfAsset({ url: getSecureMediaUrl(serverUrl, asset), mimeType: asset.mime_type, filename: asset.original_name })}
+					<div class="flex flex-col items-center justify-center gap-4 py-12 text-slate-200">
+						<div class="flex h-24 w-24 items-center justify-center rounded-3xl bg-rose-500/20 text-rose-400">
+							<Icon icon="ph:file-pdf-bold" class="text-6xl" />
+						</div>
+						<div class="text-center">
+							<p class="text-base font-black text-white">PDF 문서</p>
+							<p class="mt-1 text-xs text-slate-400">앱 내 뷰어로 바로 열람할 수 있습니다</p>
+						</div>
+						<button
+							type="button"
+							onclick={() =>
+								pdfViewer.open({
+									url: getSecureMediaUrl(serverUrl, asset),
+									title: asset.original_name
+								})}
+							class="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-5 py-2.5 text-xs font-black text-white shadow-lg transition hover:bg-blue-500"
+						>
+							<Icon icon="ph:eye-bold" class="text-base" />
+							<span>PDF 미리보기 열기</span>
+						</button>
+					</div>
+				{:else if isVideoAsset({ url: getSecureMediaUrl(serverUrl, asset), mimeType: asset.mime_type, filename: asset.original_name, category: asset.category })}
+					<div class="flex w-full flex-col items-center justify-center gap-3 py-4">
+						<!-- svelte-ignore a11y_media_has_caption -->
+						<video
+							src={getSecureMediaUrl(serverUrl, asset)}
+							controls
+							playsinline
+							preload="metadata"
+							class="max-h-[55dvh] max-w-full rounded-xl bg-black shadow-2xl md:max-h-[74dvh] md:max-w-[calc(92vw-21rem)]"
+						></video>
+						<button
+							type="button"
+							onclick={() =>
+								videoViewer.open({
+									url: getSecureMediaUrl(serverUrl, asset),
+									title: asset.original_name
+								})}
+							class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white shadow-lg transition hover:bg-indigo-500"
+						>
+							<Icon icon="ph:play-bold" class="text-sm" />
+							<span>전체화면 플레이어로 열기</span>
+						</button>
+					</div>
+				{:else if isTextAsset({ url: getSecureMediaUrl(serverUrl, asset), mimeType: asset.mime_type, filename: asset.original_name })}
+					<div class="flex flex-col items-center justify-center gap-4 py-12 text-slate-200">
+						<div class="flex h-24 w-24 items-center justify-center rounded-3xl bg-emerald-500/20 text-emerald-400">
+							<Icon icon="ph:file-text-bold" class="text-6xl" />
+						</div>
+						<div class="text-center">
+							<p class="text-base font-black text-white">텍스트 문서</p>
+							<p class="mt-1 text-xs text-slate-400">UTF-8 / CP949 자동 인코딩으로 바로 열람할 수 있습니다</p>
+						</div>
+						<button
+							type="button"
+							onclick={() =>
+								textViewer.open({
+									url: getSecureMediaUrl(serverUrl, asset),
+									title: asset.original_name
+								})}
+							class="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-black text-white shadow-lg transition hover:bg-emerald-500"
+						>
+							<Icon icon="ph:eye-bold" class="text-base" />
+							<span>텍스트 미리보기 열기</span>
+						</button>
+					</div>
 				{:else}
 					<div class="flex flex-col items-center text-slate-700 py-12">
 						<Icon icon="ph:file-bold" class="text-7xl md:text-9xl mb-3" />

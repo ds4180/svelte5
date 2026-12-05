@@ -25,6 +25,12 @@
 	import PersonalMediaPickerModal from '$lib/components/PersonalMediaPickerModal.svelte';
 	import ImageZoomLightbox from '$lib/components/ImageZoomLightbox.svelte';
 	import ServiceLockNotice from '$lib/components/ServiceLockNotice.svelte';
+	import { pdfViewer } from '$lib/runes/pdfViewer.svelte';
+	import { videoViewer } from '$lib/runes/videoViewer.svelte';
+	import { textViewer } from '$lib/runes/textViewer.svelte';
+	import { downloadPdfFile, isPdfAsset } from '$lib/utils/pdf';
+	import { downloadVideoFile, isVideoAsset } from '$lib/utils/video';
+	import { downloadGenericMediaFile, isTextAsset } from '$lib/utils/textFile';
 	import { resolveServicePermission } from '$lib/utils/servicePermission';
 	import Icon from '@iconify/svelte';
 
@@ -638,16 +644,114 @@
 													class="h-20 w-20 object-cover transition group-hover:scale-105"
 												/>
 											</button>
+										{:else if isPdfAsset({ url: getSecureMediaUrl(PUBLIC_SERVER_URL, att), mimeType: att.mime_type, filename: att.original_name })}
+											<div
+												class="inline-flex items-center overflow-hidden rounded-xl border border-rose-200 bg-rose-50/70 text-xs font-bold shadow-xs"
+											>
+												<button
+													type="button"
+													onclick={() =>
+														pdfViewer.open({
+															url: getSecureMediaUrl(PUBLIC_SERVER_URL, att),
+															title: att.original_name
+														})}
+													class="inline-flex items-center gap-1.5 px-3 py-1.5 text-rose-700 transition hover:bg-rose-100"
+													title="PDF 미리보기"
+												>
+													<Icon icon="ph:file-pdf-bold" class="h-4 w-4 shrink-0 text-rose-600" />
+													<span class="max-w-[160px] truncate">{att.original_name}</span>
+												</button>
+												<button
+													type="button"
+													onclick={() =>
+														downloadPdfFile(
+															getSecureMediaUrl(PUBLIC_SERVER_URL, att),
+															att.original_name
+														).catch((err) => toast.error(err?.message || 'PDF 다운로드 실패'))}
+													class="border-l border-rose-200 px-2.5 py-1.5 text-rose-600 transition hover:bg-rose-100"
+													title="PDF 다운로드"
+													aria-label="{att.original_name} 다운로드"
+												>
+													<Icon icon="ph:download-simple-bold" class="h-3.5 w-3.5" />
+												</button>
+											</div>
+										{:else if isVideoAsset({ url: getSecureMediaUrl(PUBLIC_SERVER_URL, att), mimeType: att.mime_type, filename: att.original_name, category: att.category })}
+											<div
+												class="inline-flex items-center overflow-hidden rounded-xl border border-indigo-200 bg-indigo-50/70 text-xs font-bold shadow-xs"
+											>
+												<button
+													type="button"
+													onclick={() =>
+														videoViewer.open({
+															url: getSecureMediaUrl(PUBLIC_SERVER_URL, att),
+															title: att.original_name
+														})}
+													class="inline-flex items-center gap-1.5 px-3 py-1.5 text-indigo-700 transition hover:bg-indigo-100"
+													title="동영상 재생"
+												>
+													<Icon icon="ph:video-camera-bold" class="h-4 w-4 shrink-0 text-indigo-600" />
+													<span class="max-w-[160px] truncate">{att.original_name}</span>
+												</button>
+												<button
+													type="button"
+													onclick={() =>
+														downloadVideoFile(
+															getSecureMediaUrl(PUBLIC_SERVER_URL, att),
+															att.original_name
+														).catch((err) => toast.error(err?.message || '동영상 다운로드 실패'))}
+													class="border-l border-indigo-200 px-2.5 py-1.5 text-indigo-600 transition hover:bg-indigo-100"
+													title="동영상 다운로드"
+													aria-label="{att.original_name} 다운로드"
+												>
+													<Icon icon="ph:download-simple-bold" class="h-3.5 w-3.5" />
+												</button>
+											</div>
+										{:else if isTextAsset({ url: getSecureMediaUrl(PUBLIC_SERVER_URL, att), mimeType: att.mime_type, filename: att.original_name })}
+											<div
+												class="inline-flex items-center overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs font-bold shadow-xs"
+											>
+												<button
+													type="button"
+													onclick={() =>
+														textViewer.open({
+															url: getSecureMediaUrl(PUBLIC_SERVER_URL, att),
+															title: att.original_name
+														})}
+													class="inline-flex items-center gap-1.5 px-3 py-1.5 text-emerald-700 transition hover:bg-emerald-100"
+													title="텍스트 미리보기"
+												>
+													<Icon icon="ph:file-text-bold" class="h-4 w-4 shrink-0 text-emerald-600" />
+													<span class="max-w-[160px] truncate">{att.original_name}</span>
+												</button>
+												<button
+													type="button"
+													onclick={() =>
+														downloadGenericMediaFile(
+															getSecureMediaUrl(PUBLIC_SERVER_URL, att),
+															att.original_name
+														).catch((err) => toast.error(err?.message || '파일 다운로드 실패'))}
+													class="border-l border-emerald-200 px-2.5 py-1.5 text-emerald-600 transition hover:bg-emerald-100"
+													title="파일 다운로드"
+													aria-label="{att.original_name} 다운로드"
+												>
+													<Icon icon="ph:download-simple-bold" class="h-3.5 w-3.5" />
+												</button>
+											</div>
 										{:else}
-											<a
-												href={getSecureMediaUrl(PUBLIC_SERVER_URL, att)}
-												target="_blank"
-												rel="noopener noreferrer"
+											<button
+												type="button"
+												onclick={() =>
+													downloadGenericMediaFile(
+														getSecureMediaUrl(PUBLIC_SERVER_URL, att),
+														att.original_name
+													).catch((err) => toast.error(err?.message || '파일 다운로드 실패'))}
 												class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-xs transition hover:border-blue-400 hover:text-blue-600"
+												title="파일 다운로드"
 											>
 												<Icon icon="ph:paperclip-bold" class="h-3.5 w-3.5 text-slate-400" />
 												<span class="max-w-[180px] truncate">{att.original_name}</span>
-											</a>
+												<Icon icon="ph:download-simple-bold" class="h-3.5 w-3.5 text-slate-400" />
+											</button>
 										{/if}
 									{/each}
 								</div>

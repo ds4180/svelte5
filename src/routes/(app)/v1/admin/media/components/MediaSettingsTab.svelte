@@ -44,7 +44,10 @@
 		'.txt',
 		'.csv',
 		'.zip',
-		'.mp4'
+		'.mp4',
+		'.webm',
+		'.mov',
+		'.m4v'
 	];
 
 	$effect(() => {
