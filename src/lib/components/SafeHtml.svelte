@@ -4,7 +4,11 @@
 	import ImageZoomLightbox from '$lib/components/ImageZoomLightbox.svelte';
 	import PdfCard from '$lib/components/PdfCard.svelte';
 	import VideoCard from '$lib/components/VideoCard.svelte';
-	import { hydrateWidgets, type HydrationHandle } from '$lib/widgets/registry';
+	import {
+		hydrateWidgets,
+		interpolateUserVarsInHtml,
+		type HydrationHandle
+	} from '$lib/widgets/registry';
 	import { getAuthContext } from '$lib/runes/auth.svelte';
 	import { pdfViewer } from '$lib/runes/pdfViewer.svelte';
 	import { videoViewer } from '$lib/runes/videoViewer.svelte';
@@ -31,7 +35,6 @@
 
 	let mounted = $state(false);
 	let container: HTMLDivElement | undefined = $state();
-	const safeHtml = $derived(mounted ? sanitizeHtml(html) : '');
 
 	let auth: ReturnType<typeof getAuthContext> | null = null;
 	try {
@@ -39,6 +42,10 @@
 	} catch {
 		auth = null;
 	}
+
+	const safeHtml = $derived(
+		mounted ? sanitizeHtml(interpolateUserVarsInHtml(html || '', auth?.user ?? null)) : ''
+	);
 
 	type PreviewImage = { src: string; alt: string };
 	let previewImages = $state<PreviewImage[]>([]);

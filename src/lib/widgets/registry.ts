@@ -296,7 +296,7 @@ export interface HydrationOptions {
 	onComplete?: () => void;
 }
 
-function buildUserTemplateVars(user: any): Record<string, string | number> {
+export function buildUserTemplateVars(user: any): Record<string, string | number> {
 	if (!user) {
 		return {
 			user_id: '',
@@ -313,6 +313,47 @@ function buildUserTemplateVars(user: any): Record<string, string | number> {
 		user_rank: `Lv.${user.rank_level ?? 0}`,
 		user_group: user.primary_group || ''
 	};
+}
+
+function escapeHtmlAttrValue(val: string): string {
+	return val
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+}
+
+const USER_VAR_REGEX = /\{\{\s*(user_id|username|user_name|user_rank|user_group)\s*\}\}/g;
+
+/**
+ * 일반 본문 HTML 및 모든 위젯 data-* 속성 내부의 {{user_name}}, {{username}} 등
+ * 로그인 사용자 변수를 안전하게(HTML 이스케이프) 치환합니다.
+ */
+export function interpolateUserVarsInHtml(html: string, user: any): string {
+	if (!html || !html.includes('{{')) return html;
+	const vars = buildUserTemplateVars(user);
+	return html.replace(USER_VAR_REGEX, (_, key: string) =>
+		escapeHtmlAttrValue(String(vars[key] ?? ''))
+	);
+}
+
+function interpolateUserVarsInValue(val: any, vars: Record<string, string | number>): any {
+	if (typeof val === 'string') {
+		if (!val.includes('{{')) return val;
+		return val.replace(USER_VAR_REGEX, (_, key: string) => String(vars[key] ?? ''));
+	}
+	if (Array.isArray(val)) {
+		return val.map((item) => interpolateUserVarsInValue(item, vars));
+	}
+	if (val && typeof val === 'object') {
+		const next: Record<string, any> = {};
+		for (const [k, v] of Object.entries(val)) {
+			next[k] = interpolateUserVarsInValue(v, vars);
+		}
+		return next;
+	}
+	return val;
 }
 
 /**
@@ -375,12 +416,16 @@ export function hydrateWidgets(
 						const rawProps = def.mapProps(el);
 						if (!rawProps) continue;
 
-						const mergedProps = {
-							...(policy?.default_props || {}),
-							...Object.fromEntries(
-								Object.entries(rawProps).filter(([, v]) => v !== undefined && v !== '')
-							)
-						};
+						const userVars = buildUserTemplateVars(options?.user);
+						const mergedProps = interpolateUserVarsInValue(
+							{
+								...(policy?.default_props || {}),
+								...Object.fromEntries(
+									Object.entries(rawProps).filter(([, v]) => v !== undefined && v !== '')
+								)
+							},
+							userVars
+						);
 
 						const target = def.prepareTarget ? def.prepareTarget(el) : ((el.innerHTML = ''), el);
 						const instance = mount(Component, { target, props: mergedProps });
@@ -436,13 +481,17 @@ export function hydrateWidgets(
 					if (cancelled || !container.contains(el)) return;
 
 					const mapped = baseDef.mapProps(el) || {};
-					const mergedProps = {
-						...(policy.default_props || {}),
-						...Object.fromEntries(
-							Object.entries(mapped).filter(([, v]) => v !== undefined && v !== '')
-						),
-						...datasetVars
-					};
+					const userVars = buildUserTemplateVars(options?.user);
+					const mergedProps = interpolateUserVarsInValue(
+						{
+							...(policy.default_props || {}),
+							...Object.fromEntries(
+								Object.entries(mapped).filter(([, v]) => v !== undefined && v !== '')
+							),
+							...datasetVars
+						},
+						userVars
+					);
 					const target = baseDef.prepareTarget ? baseDef.prepareTarget(el) : ((el.innerHTML = ''), el);
 					const instance = mount(mod.default, { target, props: mergedProps });
 					mountedInstances.push(instance);
