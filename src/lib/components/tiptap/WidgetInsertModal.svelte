@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { loadWidgetRuntimePolicies, type WidgetRuntimePolicy } from '$lib/widgets/registry';
+	import { portal } from '$lib/actions/portal';
 	import Icon from '@iconify/svelte';
 
 	export interface WidgetInsertPayload {
@@ -200,13 +201,14 @@
 
 {#if open}
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 backdrop-blur-xs sm:p-4"
+		use:portal
+		class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 p-4 py-6 backdrop-blur-xs sm:p-6"
 		role="dialog"
 		aria-modal="true"
 		aria-label="위젯 삽입 및 설정"
 	>
 		<div
-			class="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+			class="flex max-h-[calc(100dvh-3rem)] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
 		>
 			<!-- 헤더 -->
 			<div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
