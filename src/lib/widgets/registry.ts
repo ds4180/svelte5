@@ -290,6 +290,24 @@ registerWidgets([
 		})
 	},
 	{
+		id: 'approval',
+		category: 'live',
+		label: '승인 · 결재 위젯',
+		icon: 'ph:stamp-bold',
+		description: '페이지 본문 승인·반려·보류 결재 및 결재 의견 이력 (AuditLog 기록)',
+		selector: '[data-widget="approval"]',
+		passUser: true,
+		load: () => import('$lib/widgets/ApprovalWidget.svelte'),
+		mapProps: (el) => {
+			const rawRank = Number(el.getAttribute('data-approve-rank') || '');
+			return {
+				key: el.getAttribute('data-key') || '',
+				title: el.getAttribute('data-title') || '',
+				...(Number.isFinite(rawRank) && rawRank > 0 ? { approveRank: rawRank } : {})
+			};
+		}
+	},
+	{
 		id: 'my-status',
 		category: 'live',
 		label: '내 현황 대시보드 카드',

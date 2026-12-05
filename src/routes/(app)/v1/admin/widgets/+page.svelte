@@ -209,6 +209,8 @@
 			newWidget.default_props_json = '{\n  "key": "notice-2026",\n  "title": "공지사항 필독 확인",\n  "buttonText": "숙지 완료 확인"\n}';
 		} else if (engineId === 'biometric-confirm') {
 			newWidget.default_props_json = '{\n  "key": "bio-safety-2026",\n  "title": "지문인식 필독 전자서명",\n  "buttonText": "지문인식으로 확인 서명"\n}';
+		} else if (engineId === 'approval') {
+			newWidget.default_props_json = '{\n  "key": "doc-approval-2026",\n  "title": "📋 문서 승인 · 결재",\n  "approveRank": 4\n}';
 		} else if (engineId === 'countdown') {
 			newWidget.default_props_json = '{\n  "title": "⏳ 마감까지 남은 시간",\n  "target": "2026-12-31T18:00:00+09:00",\n  "doneText": "🎉 마감되었습니다.",\n  "tone": "blue"\n}';
 		} else if (engineId === 'timeline') {
@@ -878,6 +880,7 @@
 							<option value="schedule-upcoming">일정 미니 위젯 프리셋 (schedule-upcoming)</option>
 							<option value="read-confirm">필독 확인 버튼 프리셋 (read-confirm)</option>
 							<option value="biometric-confirm">지문인식 필독 서명 프리셋 (biometric-confirm)</option>
+							<option value="approval">승인 · 결재 위젯 프리셋 (approval)</option>
 							<option value="my-status">내 현황 대시보드 프리셋 (my-status)</option>
 							<option value="alert-banner">실시간 긴급공지 배너 프리셋 (alert-banner)</option>
 							<option value="page-toc">페이지 자동 목차 프리셋 (page-toc)</option>

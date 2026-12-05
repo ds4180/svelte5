@@ -400,6 +400,22 @@
 									<label class="mb-1 block font-black text-slate-700" for="wi-desc">안내 설명</label>
 									<input id="wi-desc" type="text" bind:value={formFields['description']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
 								</div>
+							{:else if activeEngine === 'approval'}
+								<div class="grid grid-cols-2 gap-2.5">
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-akey">고유 결재 키 (data-key)</label>
+										<input id="wi-akey" type="text" bind:value={formFields['key']} placeholder="예: doc-approval-2026" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
+									</div>
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-arank">결재 가능 최소 랭크</label>
+										<select id="wi-arank" bind:value={formFields['approve-rank']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
+											<option value="1">Lv.1 이상 (전체 회원)</option>
+											<option value="4">Lv.4 이상 (중간 관리자 · 권장)</option>
+											<option value="8">Lv.8 이상 (운영 관리자)</option>
+											<option value="9">Lv.9 (최고 관리자 전용)</option>
+										</select>
+									</div>
+								</div>
 							{:else if activeEngine === 'countdown'}
 								<div class="grid grid-cols-2 gap-2.5">
 									<div>
