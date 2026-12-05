@@ -1,6 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { mount, unmount } from 'svelte';
 import Chart from '$lib/components/Chart.svelte';
+import ImageSlider, { type SliderImageItem } from '$lib/components/ImageSlider.svelte';
 
 const CHART_COLORS = [
 	'rgba(37, 99, 235, 0.85)',
@@ -530,5 +531,205 @@ export const EmbedNode = Node.create({
 				}
 			]
 		];
+	}
+});
+
+export function parseSliderImages(raw: string | SliderImageItem[] | null | undefined): SliderImageItem[] {
+	if (Array.isArray(raw)) {
+		return raw.filter((item) => Boolean(item && typeof item.src === 'string' && item.src.trim()));
+	}
+	if (typeof raw === 'string' && raw.trim()) {
+		try {
+			const parsed = JSON.parse(raw);
+			if (Array.isArray(parsed)) {
+				return parsed.filter((item) => Boolean(item && typeof item.src === 'string' && item.src.trim()));
+			}
+		} catch {
+			// ignore invalid JSON
+		}
+	}
+	return [];
+}
+
+/**
+ * 🎞️ 이미지 슬라이더 노드 (TiptapEditor & SafeHtml 공용)
+ * - 풀 옵션: 화면비율(16/9, 4/3, 1/1, auto), 자동넘김(autoplay + interval), 썸네일 바, 캡션
+ * - 반응형 크기(25%/50%/75%/100%/자동) 및 배치(inline/left/center/right) 지원
+ */
+export const ImageSliderNode = Node.create({
+	name: 'tiptapSlider',
+	group: 'block',
+	atom: true,
+	draggable: true,
+
+	addAttributes() {
+		return {
+			images: { default: '[]' },
+			title: { default: '' },
+			aspect: { default: '16/9' },
+			autoplay: { default: false },
+			intervalMs: { default: 4000 },
+			showThumbs: { default: true },
+			width: { default: null },
+			align: { default: 'center' }
+		};
+	},
+
+	parseHTML() {
+		return [
+			{
+				tag: 'div[data-tiptap-slider]',
+				getAttrs: (el) => {
+					const dom = el as HTMLElement;
+					return {
+						images: dom.getAttribute('data-images') || '[]',
+						title: dom.getAttribute('data-title') || '',
+						aspect: dom.getAttribute('data-aspect') || '16/9',
+						autoplay: dom.getAttribute('data-autoplay') === 'true',
+						intervalMs: Number(dom.getAttribute('data-interval') || '4000') || 4000,
+						showThumbs: dom.getAttribute('data-show-thumbs') !== 'false',
+						width: dom.getAttribute('data-width') || null,
+						align: dom.getAttribute('data-align') || 'center'
+					};
+				}
+			}
+		];
+	},
+
+	renderHTML({ HTMLAttributes }) {
+		const attrs: Record<string, string> = {
+			'data-tiptap-slider': 'true',
+			'data-images': typeof HTMLAttributes.images === 'string' ? HTMLAttributes.images : JSON.stringify(HTMLAttributes.images || []),
+			'data-title': HTMLAttributes.title || '',
+			'data-aspect': HTMLAttributes.aspect || '16/9',
+			'data-autoplay': String(Boolean(HTMLAttributes.autoplay)),
+			'data-interval': String(Number(HTMLAttributes.intervalMs) || 4000),
+			'data-show-thumbs': String(HTMLAttributes.showThumbs !== false),
+			'data-align': HTMLAttributes.align || 'center'
+		};
+		if (HTMLAttributes.width) {
+			attrs['data-width'] = HTMLAttributes.width;
+		}
+		return ['div', mergeAttributes(attrs)];
+	},
+
+	addNodeView() {
+		return ({ node, getPos, editor }) => {
+			let currentNode = node;
+			const wrapper = document.createElement('div');
+			wrapper.className = 'tiptap-slider-node';
+			wrapper.contentEditable = 'false';
+
+			const syncWrapperAttrs = (n: typeof node) => {
+				if (n.attrs.width) {
+					wrapper.setAttribute('data-width', n.attrs.width);
+				} else {
+					wrapper.removeAttribute('data-width');
+				}
+				wrapper.setAttribute('data-align', n.attrs.align || 'center');
+			};
+			syncWrapperAttrs(currentNode);
+
+			const bar = document.createElement('div');
+			bar.className = 'flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100';
+
+			const labelEl = document.createElement('span');
+			labelEl.className = 'text-xs font-bold text-slate-600 truncate';
+
+			const updateLabel = (n: typeof node) => {
+				const imgs = parseSliderImages(n.attrs.images);
+				const titleTxt = n.attrs.title ? `${n.attrs.title} ` : '이미지 슬라이더 ';
+				labelEl.textContent = `🎞️ ${titleTxt}(${imgs.length}장)`;
+			};
+			updateLabel(currentNode);
+
+			const actions = document.createElement('div');
+			actions.className = 'flex items-center gap-1 shrink-0';
+
+			const editBtn = document.createElement('button');
+			editBtn.type = 'button';
+			editBtn.className =
+				'rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100 cursor-pointer';
+			editBtn.textContent = '슬라이더 수정';
+			editBtn.addEventListener('click', (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				const pos = typeof getPos === 'function' ? getPos() : null;
+				wrapper.dispatchEvent(
+					new CustomEvent('tiptap:edit-slider', {
+						bubbles: true,
+						detail: { pos, attrs: { ...currentNode.attrs } }
+					})
+				);
+			});
+
+			const delBtn = document.createElement('button');
+			delBtn.type = 'button';
+			delBtn.className =
+				'rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100 cursor-pointer';
+			delBtn.textContent = '삭제';
+			delBtn.addEventListener('click', (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				const pos = typeof getPos === 'function' ? getPos() : null;
+				if (typeof pos === 'number') {
+					editor
+						.chain()
+						.focus()
+						.deleteRange({ from: pos, to: pos + currentNode.nodeSize })
+						.run();
+				}
+			});
+
+			actions.appendChild(editBtn);
+			actions.appendChild(delBtn);
+			bar.appendChild(labelEl);
+			bar.appendChild(actions);
+
+			const host = document.createElement('div');
+			wrapper.appendChild(bar);
+			wrapper.appendChild(host);
+
+			let sliderInstance: any = null;
+			const mountSlider = (n: typeof node) => {
+				if (sliderInstance) {
+					unmount(sliderInstance);
+					sliderInstance = null;
+				}
+				host.innerHTML = '';
+				sliderInstance = mount(ImageSlider, {
+					target: host,
+					props: {
+						images: parseSliderImages(n.attrs.images),
+						title: n.attrs.title || '',
+						aspect: n.attrs.aspect || '16/9',
+						autoplay: Boolean(n.attrs.autoplay),
+						intervalMs: Number(n.attrs.intervalMs) || 4000,
+						showThumbs: n.attrs.showThumbs !== false,
+						enableLightbox: false
+					}
+				});
+			};
+
+			mountSlider(currentNode);
+
+			return {
+				dom: wrapper,
+				update(updatedNode) {
+					if (updatedNode.type.name !== 'tiptapSlider') return false;
+					currentNode = updatedNode;
+					syncWrapperAttrs(currentNode);
+					updateLabel(currentNode);
+					mountSlider(currentNode);
+					return true;
+				},
+				destroy() {
+					if (sliderInstance) {
+						unmount(sliderInstance);
+						sliderInstance = null;
+					}
+				}
+			};
+		};
 	}
 });

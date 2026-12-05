@@ -245,3 +245,82 @@ ul[data-type='taskList'] li[data-checked='true'] > div {
 	outline: 3px solid #10b981;
 	outline-offset: 2px;
 }
+
+
+/* 🎞️ 반응형 이미지 슬라이더 크기·배치 표준 (TiptapEditor & SafeHtml 공통) */
+.tiptap-slider-node,
+[data-tiptap-slider] {
+	max-width: 100%;
+	margin: 1rem auto;
+	box-sizing: border-box;
+}
+
+.tiptap-slider-node {
+	border-radius: 1rem;
+	border: 1px solid #e2e8f0;
+	background-color: #ffffff;
+	padding: 0.75rem;
+	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.tiptap-slider-node[data-align='inline'],
+[data-tiptap-slider][data-align='inline'] {
+	display: inline-block;
+	vertical-align: top;
+	margin: 0.5rem 0.5rem 0.5rem 0;
+}
+
+.tiptap-slider-node[data-align='left'],
+[data-tiptap-slider][data-align='left'] {
+	display: block;
+	margin: 1rem auto 1rem 0;
+}
+
+.tiptap-slider-node[data-align='center'],
+[data-tiptap-slider][data-align='center'] {
+	display: block;
+	margin: 1rem auto;
+}
+
+.tiptap-slider-node[data-align='right'],
+[data-tiptap-slider][data-align='right'] {
+	display: block;
+	margin: 1rem 0 1rem auto;
+}
+
+.tiptap-slider-node[data-width='25%'],
+[data-tiptap-slider][data-width='25%'] {
+	width: calc(25% - 0.5rem);
+}
+
+.tiptap-slider-node[data-width='50%'],
+[data-tiptap-slider][data-width='50%'] {
+	width: calc(50% - 0.5rem);
+}
+
+.tiptap-slider-node[data-width='75%'],
+[data-tiptap-slider][data-width='75%'] {
+	width: 75%;
+}
+
+.tiptap-slider-node[data-width='100%'],
+[data-tiptap-slider][data-width='100%'] {
+	width: 100%;
+}
+
+@media (max-width: 639px) {
+	.tiptap-slider-node[data-width],
+	[data-tiptap-slider][data-width] {
+		width: 100%;
+	}
+	.tiptap-slider-node[data-align='inline'],
+	[data-tiptap-slider][data-align='inline'] {
+		display: block;
+		margin: 0.75rem 0;
+	}
+}
+
+.ProseMirror .tiptap-slider-node.ProseMirror-selectednode {
+	outline: 3px solid #2563eb;
+	outline-offset: 2px;
+}

@@ -23,8 +23,10 @@
 		DetailsNode,
 		ActionCardNode,
 		EmbedNode,
+		ImageSliderNode,
 		parseChartDatasets
 	} from '$lib/components/tiptap/extensions';
+	import SliderBuilderModal from '$lib/components/tiptap/SliderBuilderModal.svelte';
 	import '$lib/components/tiptap/tiptap-blocks.css';
 	import { env } from '$env/dynamic/public';
 	import { getAuthContext } from '$lib/runes/auth.svelte';
@@ -126,6 +128,12 @@
 	let isImageActive = $state(false);
 	let activeImageWidth = $state(null);
 	let activeImageAlign = $state('inline');
+	let isSliderActive = $state(false);
+	let activeSliderWidth = $state(null);
+	let activeSliderAlign = $state('center');
+	let showSliderModal = $state(false);
+	let editingSliderPos = $state(null);
+	let sliderInitialAttrs = $state(null);
 	let showUploadModal = $state(false);
 	let showPersonalPicker = $state(false);
 	let activeBlockModal = $state(/** @type {'chart' | 'action' | 'embed' | null} */ (null));
@@ -193,7 +201,8 @@
 					CalloutNode,
 					DetailsNode,
 					ActionCardNode,
-					EmbedNode
+					EmbedNode,
+					ImageSliderNode
 				],
 				content: content,
 				editorProps: {
@@ -223,6 +232,13 @@
 						activeImageWidth = attrs?.width || null;
 						activeImageAlign = attrs?.align || 'inline';
 					}
+					const sliderActive = e.isActive('tiptapSlider');
+					isSliderActive = sliderActive;
+					if (sliderActive) {
+						const attrs = e.getAttributes('tiptapSlider');
+						activeSliderWidth = attrs?.width || null;
+						activeSliderAlign = attrs?.align || 'center';
+					}
 				},
 				onUpdate: ({ editor: e }) => {
 					const html = e.getHTML();
@@ -239,6 +255,13 @@
 						const attrs = e.getAttributes('image');
 						activeImageWidth = attrs?.width || null;
 						activeImageAlign = attrs?.align || 'inline';
+					}
+					const sliderActive = e.isActive('tiptapSlider');
+					isSliderActive = sliderActive;
+					if (sliderActive) {
+						const attrs = e.getAttributes('tiptapSlider');
+						activeSliderWidth = attrs?.width || null;
+						activeSliderAlign = attrs?.align || 'center';
 					}
 				},
 				onCreate: ({ editor: e }) => {
@@ -310,6 +333,54 @@
 	const setImageAlign = (align) => {
 		editor?.chain().focus().updateAttributes('image', { align }).run();
 		activeImageAlign = align;
+	};
+
+	const setSliderWidth = (width) => {
+		editor?.chain().focus().updateAttributes('tiptapSlider', { width }).run();
+		activeSliderWidth = width;
+	};
+
+	const setSliderAlign = (align) => {
+		editor?.chain().focus().updateAttributes('tiptapSlider', { align }).run();
+		activeSliderAlign = align;
+	};
+
+	const openNewSliderModal = () => {
+		editingSliderPos = null;
+		sliderInitialAttrs = null;
+		showSliderModal = true;
+	};
+
+	const handleEditSliderEvent = (e) => {
+		const detail = e?.detail || {};
+		editingSliderPos = typeof detail.pos === 'number' ? detail.pos : null;
+		sliderInitialAttrs = detail.attrs || null;
+		showSliderModal = true;
+	};
+
+	const handleSaveSlider = (attrs) => {
+		if (!editor) return;
+		if (typeof editingSliderPos === 'number') {
+			editor
+				.chain()
+				.focus()
+				.setNodeSelection(editingSliderPos)
+				.updateAttributes('tiptapSlider', attrs)
+				.run();
+			toast.success('이미지 슬라이더가 수정되었습니다.');
+		} else {
+			editor
+				.chain()
+				.focus()
+				.insertContent({
+					type: 'tiptapSlider',
+					attrs
+				})
+				.run();
+			toast.success('이미지 슬라이더가 본문에 삽입되었습니다.');
+		}
+		editingSliderPos = null;
+		sliderInitialAttrs = null;
 	};
 
 	const insertTable = () => {
@@ -607,11 +678,12 @@
 <div
 	bind:this={wrapperEl}
 	ontiptap:edit-chart={handleEditChartEvent}
+	ontiptap:edit-slider={handleEditSliderEvent}
 	class="tiptap-editor relative flex min-h-[520px] flex-col rounded-2xl border-2 border-slate-200 bg-white shadow-sm transition focus-within:border-blue-600 selection:bg-blue-100"
 >
 	{#if editor}
 		<div class="sticky top-0 z-20 rounded-t-2xl border-b border-slate-200 bg-slate-50/95 backdrop-blur-sm">
-			<div class="toolbar flex flex-wrap items-center gap-1 px-3 py-2">
+			<div class="toolbar flex flex-wrap items-center gap-x-1 gap-y-1.5 px-2.5 py-2 sm:px-3">
 			<!-- 1. Typography -->
 			<div class="flex items-center gap-1">
 				<select
@@ -758,32 +830,34 @@
 				<button type="button" title="바로가기 버튼 카드" onclick={() => (activeBlockModal = 'action')} class="tool-btn"><Icon icon="ph:cursor-click-bold" /></button>
 				<button type="button" title="영상 / 지도 임베드" onclick={() => (activeBlockModal = 'embed')} class="tool-btn"><Icon icon="ph:video-bold" /></button>
 				<button type="button" title="차트 삽입" onclick={openNewChartModal} class="tool-btn"><Icon icon="ph:chart-bar-bold" /></button>
+				<button type="button" title="이미지 슬라이더 삽입" onclick={openNewSliderModal} class="tool-btn {isSliderActive ? 'active' : ''}"><Icon icon="ph:slideshow-bold" /></button>
 				<button type="button" title="구분선" onclick={() => editor.chain().focus().setHorizontalRule().run()} class="tool-btn"><Icon icon="ph:minus-bold" /></button>
 			</div>
 
 			<!-- 8. HTML 소스 / 복사 & History -->
-			<div class="ml-auto flex items-center gap-0.5">
+			<div class="flex items-center gap-0.5 sm:ml-auto">
+				<div class="mx-1 h-5 w-px bg-slate-200 sm:hidden"></div>
 				<button
 					type="button"
 					title="본문 HTML 복사"
+					aria-label="본문 HTML 복사"
 					onclick={copyHtmlSource}
-					class="tool-btn gap-1 px-2 text-xs text-slate-600 hover:text-blue-700"
+					class="tool-btn text-slate-600 hover:text-blue-700"
 				>
-					<Icon icon="ph:copy-bold" class="h-3.5 w-3.5" />
-					<span class="hidden sm:inline font-bold">HTML 복사</span>
+					<Icon icon="ph:copy-bold" />
 				</button>
 				<button
 					type="button"
 					title="HTML 소스 보기 / 직접 편집"
+					aria-label="HTML 소스 보기 / 직접 편집"
 					onclick={toggleHtmlSource}
-					class="tool-btn gap-1 px-2 text-xs {showHtmlSource ? 'active' : 'text-slate-600 hover:text-blue-700'}"
+					class="tool-btn {showHtmlSource ? 'active' : 'text-slate-600 hover:text-blue-700'}"
 				>
-					<Icon icon="ph:code-bold" class="h-3.5 w-3.5" />
-					<span class="hidden sm:inline font-bold">HTML</span>
+					<Icon icon="ph:code-bold" />
 				</button>
 				<div class="mx-1 h-5 w-px bg-slate-200"></div>
-				<button type="button" title="실행 취소" onclick={undo} class="tool-btn text-slate-400 hover:text-slate-700"><Icon icon="ph:arrow-counter-clockwise-bold" /></button>
-				<button type="button" title="다시 실행" onclick={redo} class="tool-btn text-slate-400 hover:text-slate-700"><Icon icon="ph:arrow-clockwise-bold" /></button>
+				<button type="button" title="실행 취소" aria-label="실행 취소" onclick={undo} class="tool-btn text-slate-400 hover:text-slate-700"><Icon icon="ph:arrow-counter-clockwise-bold" /></button>
+				<button type="button" title="다시 실행" aria-label="다시 실행" onclick={redo} class="tool-btn text-slate-400 hover:text-slate-700"><Icon icon="ph:arrow-clockwise-bold" /></button>
 			</div>
 			</div>
 
@@ -838,6 +912,31 @@
 							type="button"
 							onclick={() => setImageAlign(opt.val)}
 							class="table-btn {activeImageAlign === opt.val ? 'bg-emerald-600! text-white! border-emerald-600!' : ''}"
+						>
+							{opt.label}
+						</button>
+					{/each}
+				</div>
+			{/if}
+			{#if isSliderActive}
+				<div class="flex flex-wrap items-center gap-1 border-t border-blue-200 bg-blue-50/90 px-3 py-1.5 text-xs">
+					<span class="mr-1 font-bold text-blue-800">슬라이더 크기:</span>
+					{#each [{ label: '25%', val: '25%' }, { label: '50%', val: '50%' }, { label: '75%', val: '75%' }, { label: '100%', val: '100%' }, { label: '자동', val: null }] as opt}
+						<button
+							type="button"
+							onclick={() => setSliderWidth(opt.val)}
+							class="table-btn {activeSliderWidth === opt.val ? 'bg-blue-600! text-white! border-blue-600!' : ''}"
+						>
+							{opt.label}
+						</button>
+					{/each}
+					<div class="mx-1 h-4 w-px bg-blue-200"></div>
+					<span class="mr-1 font-bold text-blue-800">배치:</span>
+					{#each [{ label: '인라인(나란히)', val: 'inline' }, { label: '왼쪽', val: 'left' }, { label: '가운데', val: 'center' }, { label: '오른쪽', val: 'right' }] as opt}
+						<button
+							type="button"
+							onclick={() => setSliderAlign(opt.val)}
+							class="table-btn {activeSliderAlign === opt.val ? 'bg-blue-600! text-white! border-blue-600!' : ''}"
 						>
 							{opt.label}
 						</button>
@@ -1101,6 +1200,13 @@
 		</div>
 	</div>
 {/if}
+
+<SliderBuilderModal
+	bind:open={showSliderModal}
+	initialAttrs={sliderInitialAttrs}
+	isEditing={typeof editingSliderPos === 'number'}
+	onSave={handleSaveSlider}
+/>
 
 <style>
 	.tool-btn {

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount, tick, mount, unmount } from 'svelte';
 	import Chart from '$lib/components/Chart.svelte';
-	import { buildChartProps } from '$lib/components/tiptap/extensions';
+	import ImageSlider from '$lib/components/ImageSlider.svelte';
+	import { buildChartProps, parseSliderImages } from '$lib/components/tiptap/extensions';
 	import '$lib/components/tiptap/tiptap-blocks.css';
 	import ImageZoomLightbox from '$lib/components/ImageZoomLightbox.svelte';
 	import PdfCard from '$lib/components/PdfCard.svelte';
@@ -40,6 +41,7 @@
 	function openImageAt(targetImg: HTMLImageElement) {
 		if (!container) return;
 		const imgs = Array.from(container.querySelectorAll<HTMLImageElement>('img'))
+			.filter((el) => !el.closest('[data-tiptap-slider]') && !el.closest('[data-media-card-host]'))
 			.map((el) => ({
 				src: el.currentSrc || el.getAttribute('src') || '',
 				alt: el.getAttribute('alt') || '첨부 이미지'
@@ -130,6 +132,10 @@
 		}
 
 		if (target.tagName === 'IMG') {
+			// 슬라이더/미디어 카드 내부 이미지는 자체 뷰어가 처리하므로 SafeHtml 전역 라이트박스 제외
+			if (target.closest('[data-tiptap-slider]') || target.closest('[data-media-card-host]')) {
+				return;
+			}
 			// 링크로 감싸진 이미지가 아니라면 상세 보기 라이트박스 실행
 			if (!target.closest('a')) {
 				e.preventDefault();
@@ -153,8 +159,9 @@
 		tick().then(() => {
 			if (cancelled || !container) return;
 
-			// 본문 내 클릭 가능한 이미지에 확대 커서 및 접근성 힌트 부여
+			// 본문 내 클릭 가능한 일반 이미지에 확대 커서 및 접근성 힌트 부여 (슬라이더/카드 내부 제외)
 			container.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+				if (img.closest('[data-tiptap-slider]') || img.closest('[data-media-card-host]')) return;
 				if (!img.closest('a')) {
 					img.style.cursor = 'zoom-in';
 					if (!img.title) img.title = '클릭하여 크게 보기';
@@ -340,6 +347,26 @@
 					tray.appendChild(item);
 				}
 			}
+
+			// 본문 내 [data-tiptap-slider] 마커를 반응형 ImageSlider 컴포넌트로 하이드레이션
+			container.querySelectorAll<HTMLElement>('[data-tiptap-slider]').forEach((el) => {
+				const images = parseSliderImages(el.getAttribute('data-images'));
+				if (images.length === 0) return;
+				el.innerHTML = '';
+				const instance = mount(ImageSlider, {
+					target: el,
+					props: {
+						images,
+						title: el.getAttribute('data-title') || '',
+						aspect: el.getAttribute('data-aspect') || '16/9',
+						autoplay: el.getAttribute('data-autoplay') === 'true',
+						intervalMs: Number(el.getAttribute('data-interval') || '4000') || 4000,
+						showThumbs: el.getAttribute('data-show-thumbs') !== 'false',
+						enableLightbox: true
+					}
+				});
+				mountedComponents.push(instance);
+			});
 
 			const chartNodes = container.querySelectorAll<HTMLElement>('[data-tiptap-chart]');
 			chartNodes.forEach((el) => {
