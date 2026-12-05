@@ -25,6 +25,8 @@ export interface WidgetDefinition {
 	mapProps: (el: HTMLElement) => Record<string, any> | null;
 	/** 마운트 대상 내부에 별도 컨테이너가 필요한 경우 반환 (기본값: el 자체) */
 	prepareTarget?: (el: HTMLElement) => HTMLElement;
+	/** 현재 로그인 사용자 객체(auth.user)를 props.user로 전달할지 여부 */
+	passUser?: boolean;
 }
 
 const registryMap = new Map<string, WidgetDefinition>();
@@ -230,6 +232,202 @@ registerWidgets([
 				category: el.getAttribute('data-category') || ''
 			};
 		}
+	},
+	{
+		id: 'read-confirm',
+		category: 'live',
+		label: '필독 확인 버튼',
+		icon: 'ph:check-square-offset-bold',
+		description: '공지·규정 페이지 숙지 확인 버튼 (AuditLog 기록)',
+		selector: '[data-widget="read-confirm"]',
+		passUser: true,
+		load: () => import('$lib/widgets/ReadConfirmWidget.svelte'),
+		mapProps: (el) => ({
+			key: el.getAttribute('data-key') || '',
+			title: el.getAttribute('data-title') || '',
+			description: el.getAttribute('data-description') || '',
+			buttonText: el.getAttribute('data-button-text') || ''
+		})
+	},
+	{
+		id: 'biometric-confirm',
+		category: 'live',
+		label: '지문인식 필독 서명',
+		icon: 'ph:fingerprint-bold',
+		description: 'WebAuthn Passkey 지문·생체인증 서명 전용 필독 확인 위젯',
+		selector: '[data-widget="biometric-confirm"]',
+		passUser: true,
+		load: () => import('$lib/widgets/BiometricConfirmWidget.svelte'),
+		mapProps: (el) => ({
+			key: el.getAttribute('data-key') || '',
+			title: el.getAttribute('data-title') || '',
+			description: el.getAttribute('data-description') || '',
+			buttonText: el.getAttribute('data-button-text') || ''
+		})
+	},
+	{
+		id: 'my-status',
+		category: 'live',
+		label: '내 현황 대시보드 카드',
+		icon: 'ph:user-circle-check-bold',
+		description: '로그인 사용자 정보 및 실시간 미확인 공지·지시사항 카운트 표시',
+		selector: '[data-widget="my-status"]',
+		passUser: true,
+		load: () => import('$lib/widgets/MyStatusWidget.svelte'),
+		mapProps: (el) => ({
+			title: el.getAttribute('data-title') || ''
+		})
+	},
+	{
+		id: 'alert-banner',
+		category: 'live',
+		label: '실시간 긴급공지 배너',
+		icon: 'ph:siren-bold',
+		description: '발령 중인 사내 긴급 공지가 있을 때만 자동 노출',
+		selector: '[data-widget="alert-banner"]',
+		load: () => import('$lib/widgets/AlertBannerWidget.svelte'),
+		mapProps: (el) => {
+			const rawLimit = Number(el.getAttribute('data-limit') || '3');
+			const hideAttr = el.getAttribute('data-hide-when-empty');
+			return {
+				limit: Number.isFinite(rawLimit) ? Math.max(1, Math.min(10, rawLimit)) : 3,
+				...(hideAttr !== null ? { hideWhenEmpty: hideAttr !== 'false' } : {})
+			};
+		}
+	},
+	{
+		id: 'page-toc',
+		category: 'layout',
+		label: '페이지 자동 목차',
+		icon: 'ph:list-bullets-bold',
+		description: '본문 H2/H3 제목을 자동 추출해 스무스 스크롤 목차 생성',
+		selector: '[data-widget="page-toc"]',
+		load: () => import('$lib/widgets/PageTocWidget.svelte'),
+		mapProps: (el) => {
+			const rawDepth = Number(el.getAttribute('data-max-depth') || '3');
+			return {
+				title: el.getAttribute('data-title') || '',
+				maxDepth: Number.isFinite(rawDepth) ? Math.max(2, Math.min(4, rawDepth)) : 3
+			};
+		}
+	},
+	{
+		id: 'countdown',
+		category: 'data',
+		label: '디데이 / 카운트다운',
+		icon: 'ph:timer-bold',
+		description: '목표 일시까지 남은 일·시·분·초를 실시간 카운트다운',
+		selector: '[data-widget="countdown"]',
+		load: () => import('$lib/widgets/CountdownWidget.svelte'),
+		mapProps: (el) => ({
+			title: el.getAttribute('data-title') || '',
+			target: el.getAttribute('data-target') || '',
+			doneText: el.getAttribute('data-done-text') || '',
+			tone: el.getAttribute('data-tone') || ''
+		})
+	},
+	{
+		id: 'timeline',
+		category: 'layout',
+		label: '타임라인 / 진행 단계',
+		icon: 'ph:git-commit-bold',
+		description: '연혁·진행 단계·마일스톤을 세로 타임라인으로 표시',
+		selector: '[data-widget="timeline"]',
+		load: () => import('$lib/widgets/TimelineWidget.svelte'),
+		mapProps: (el) => {
+			let items: any[] | undefined = undefined;
+			const rawItems = el.getAttribute('data-items');
+			if (rawItems) {
+				try {
+					const parsed = JSON.parse(rawItems);
+					if (Array.isArray(parsed)) items = parsed;
+				} catch {
+					// fallback to default_props
+				}
+			}
+			return {
+				title: el.getAttribute('data-title') || '',
+				...(items ? { items } : {})
+			};
+		}
+	},
+	{
+		id: 'checklist',
+		category: 'layout',
+		label: '인터랙티브 체크리스트',
+		icon: 'ph:list-checks-bold',
+		description: '진행률(%) 바 및 브라우저 자동 저장 점검표',
+		selector: '[data-widget="checklist"]',
+		load: () => import('$lib/widgets/ChecklistWidget.svelte'),
+		mapProps: (el) => {
+			let items: string[] | undefined = undefined;
+			const rawItems = el.getAttribute('data-items');
+			if (rawItems) {
+				try {
+					const parsed = JSON.parse(rawItems);
+					if (Array.isArray(parsed)) items = parsed.map(String);
+				} catch {
+					// fallback to default_props
+				}
+			}
+			return {
+				key: el.getAttribute('data-key') || '',
+				title: el.getAttribute('data-title') || '',
+				...(items ? { items } : {})
+			};
+		}
+	},
+	{
+		id: 'faq',
+		category: 'layout',
+		label: '검색형 FAQ 아코디언',
+		icon: 'ph:question-bold',
+		description: '키워드 필터 검색 + 펼치기/접기 FAQ UI',
+		selector: '[data-widget="faq"]',
+		load: () => import('$lib/widgets/FaqAccordionWidget.svelte'),
+		mapProps: (el) => {
+			let items: any[] | undefined = undefined;
+			const rawItems = el.getAttribute('data-items');
+			if (rawItems) {
+				try {
+					const parsed = JSON.parse(rawItems);
+					if (Array.isArray(parsed)) items = parsed;
+				} catch {
+					// fallback to default_props
+				}
+			}
+			return {
+				title: el.getAttribute('data-title') || '',
+				...(items ? { items } : {})
+			};
+		}
+	},
+	{
+		id: 'link-grid',
+		category: 'layout',
+		label: '퀵링크 포털 그리드',
+		icon: 'ph:squares-four-bold',
+		description: '자주 가는 내부/외부 링크를 반응형 카드 그리드로 배치',
+		selector: '[data-widget="link-grid"]',
+		load: () => import('$lib/widgets/LinkGridWidget.svelte'),
+		mapProps: (el) => {
+			let items: any[] | undefined = undefined;
+			const rawItems = el.getAttribute('data-items');
+			if (rawItems) {
+				try {
+					const parsed = JSON.parse(rawItems);
+					if (Array.isArray(parsed)) items = parsed;
+				} catch {
+					// fallback to default_props
+				}
+			}
+			const rawCols = Number(el.getAttribute('data-cols') || '');
+			return {
+				title: el.getAttribute('data-title') || '',
+				...(Number.isFinite(rawCols) && rawCols > 0 ? { cols: rawCols } : {}),
+				...(items ? { items } : {})
+			};
+		}
 	}
 ]);
 
@@ -426,6 +624,9 @@ export function hydrateWidgets(
 							},
 							userVars
 						);
+						if (def.passUser) {
+							mergedProps.user = options?.user ?? null;
+						}
 
 						const target = def.prepareTarget ? def.prepareTarget(el) : ((el.innerHTML = ''), el);
 						const instance = mount(Component, { target, props: mergedProps });
@@ -492,6 +693,9 @@ export function hydrateWidgets(
 						},
 						userVars
 					);
+					if (baseDef.passUser) {
+						mergedProps.user = options?.user ?? null;
+					}
 					const target = baseDef.prepareTarget ? baseDef.prepareTarget(el) : ((el.innerHTML = ''), el);
 					const instance = mount(mod.default, { target, props: mergedProps });
 					mountedInstances.push(instance);

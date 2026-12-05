@@ -205,6 +205,20 @@
 			newWidget.default_props_json = '{\n  "title": "단계별 안내",\n  "mode": "steps",\n  "items": [\n    { "label": "1단계", "content": "<p>첫 번째 안내 내용</p>" },\n    { "label": "2단계", "content": "<p>두 번째 안내 내용</p>" }\n  ]\n}';
 		} else if (engineId === 'schedule-upcoming') {
 			newWidget.default_props_json = '{\n  "title": "📅 다가오는 일정",\n  "limit": 5,\n  "days": 30,\n  "category": "GLOBAL"\n}';
+		} else if (engineId === 'read-confirm') {
+			newWidget.default_props_json = '{\n  "key": "notice-2026",\n  "title": "공지사항 필독 확인",\n  "buttonText": "숙지 완료 확인"\n}';
+		} else if (engineId === 'biometric-confirm') {
+			newWidget.default_props_json = '{\n  "key": "bio-safety-2026",\n  "title": "지문인식 필독 전자서명",\n  "buttonText": "지문인식으로 확인 서명"\n}';
+		} else if (engineId === 'countdown') {
+			newWidget.default_props_json = '{\n  "title": "⏳ 마감까지 남은 시간",\n  "target": "2026-12-31T18:00:00+09:00",\n  "doneText": "🎉 마감되었습니다.",\n  "tone": "blue"\n}';
+		} else if (engineId === 'timeline') {
+			newWidget.default_props_json = '{\n  "title": "🗺️ 진행 단계",\n  "items": [\n    { "date": "1단계", "title": "준비", "desc": "사전 점검", "status": "done" },\n    { "date": "2단계", "title": "진행", "desc": "현장 적용", "status": "active" }\n  ]\n}';
+		} else if (engineId === 'checklist') {
+			newWidget.default_props_json = '{\n  "key": "custom-check",\n  "title": "✅ 점검표",\n  "items": ["항목 1 확인", "항목 2 확인"]\n}';
+		} else if (engineId === 'faq') {
+			newWidget.default_props_json = '{\n  "title": "❓ FAQ",\n  "items": [{ "q": "자주 묻는 질문", "a": "답변 내용" }]\n}';
+		} else if (engineId === 'link-grid') {
+			newWidget.default_props_json = '{\n  "title": "🚀 빠른 바로가기",\n  "cols": 3,\n  "items": [{ "label": "공지사항", "desc": "최신 공지", "href": "/v1/board/notice", "icon": "ph:megaphone-bold", "tone": "blue" }]\n}';
 		} else if (engineId === 'html-template') {
 			newWidget.default_props_json = '{\n  "title": "비상 연락망",\n  "phone": "064-000-0000"\n}';
 		} else {
@@ -860,6 +874,16 @@
 							<option value="kpi-grid">KPI / 현황 숫자 카드 프리셋 (kpi-grid)</option>
 							<option value="tabs">탭 / 단계별 매뉴얼 프리셋 (tabs)</option>
 							<option value="schedule-upcoming">일정 미니 위젯 프리셋 (schedule-upcoming)</option>
+							<option value="read-confirm">필독 확인 버튼 프리셋 (read-confirm)</option>
+							<option value="biometric-confirm">지문인식 필독 서명 프리셋 (biometric-confirm)</option>
+							<option value="my-status">내 현황 대시보드 프리셋 (my-status)</option>
+							<option value="alert-banner">실시간 긴급공지 배너 프리셋 (alert-banner)</option>
+							<option value="page-toc">페이지 자동 목차 프리셋 (page-toc)</option>
+							<option value="countdown">디데이 / 카운트다운 프리셋 (countdown)</option>
+							<option value="timeline">타임라인 / 진행 단계 프리셋 (timeline)</option>
+							<option value="checklist">인터랙티브 체크리스트 프리셋 (checklist)</option>
+							<option value="faq">검색형 FAQ 아코디언 프리셋 (faq)</option>
+							<option value="link-grid">퀵링크 포털 그리드 프리셋 (link-grid)</option>
 							<option value="chart">차트 엔진 프리셋 (chart)</option>
 							<option value="slider">이미지 슬라이더 프리셋 (slider)</option>
 							<option value="pdf-embed">PDF 카드 프리셋 (pdf-embed)</option>
