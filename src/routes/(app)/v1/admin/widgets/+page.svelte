@@ -199,6 +199,12 @@
 		newWidget.engine_id = engineId;
 		if (engineId === 'board-recent') {
 			newWidget.default_props_json = '{\n  "slug": "free",\n  "limit": 4,\n  "layout": "card",\n  "title": "💬 자유게시판 최신글"\n}';
+		} else if (engineId === 'kpi-grid') {
+			newWidget.default_props_json = '{\n  "title": "핵심 지표",\n  "items": [\n    { "label": "지표 1", "value": "100%", "sub": "정상", "tone": "emerald" },\n    { "label": "지표 2", "value": "12건", "sub": "금주 누적", "tone": "blue" }\n  ]\n}';
+		} else if (engineId === 'tabs') {
+			newWidget.default_props_json = '{\n  "title": "단계별 안내",\n  "mode": "steps",\n  "items": [\n    { "label": "1단계", "content": "<p>첫 번째 안내 내용</p>" },\n    { "label": "2단계", "content": "<p>두 번째 안내 내용</p>" }\n  ]\n}';
+		} else if (engineId === 'schedule-upcoming') {
+			newWidget.default_props_json = '{\n  "title": "📅 다가오는 일정",\n  "limit": 5,\n  "days": 30,\n  "category": "GLOBAL"\n}';
 		} else if (engineId === 'html-template') {
 			newWidget.default_props_json = '{\n  "title": "비상 연락망",\n  "phone": "064-000-0000"\n}';
 		} else {
@@ -851,6 +857,9 @@
 						>
 							<option value="html-template">HTML/CSS 템플릿 직접 입력 (XSS 안전 살균)</option>
 							<option value="board-recent">최신 게시물 엔진 프리셋 (board-recent)</option>
+							<option value="kpi-grid">KPI / 현황 숫자 카드 프리셋 (kpi-grid)</option>
+							<option value="tabs">탭 / 단계별 매뉴얼 프리셋 (tabs)</option>
+							<option value="schedule-upcoming">일정 미니 위젯 프리셋 (schedule-upcoming)</option>
 							<option value="chart">차트 엔진 프리셋 (chart)</option>
 							<option value="slider">이미지 슬라이더 프리셋 (slider)</option>
 							<option value="pdf-embed">PDF 카드 프리셋 (pdf-embed)</option>

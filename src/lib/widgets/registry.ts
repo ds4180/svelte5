@@ -160,6 +160,76 @@ registerWidgets([
 				category: el.getAttribute('data-category') || ''
 			};
 		}
+	},
+	{
+		id: 'kpi-grid',
+		category: 'data',
+		label: 'KPI / 현황 숫자 카드',
+		icon: 'ph:chart-line-up-bold',
+		description: '핵심 지표 2~4개를 반응형 숫자 카드로 표시',
+		selector: '[data-widget="kpi-grid"]',
+		load: () => import('$lib/widgets/KpiGridWidget.svelte'),
+		mapProps: (el) => {
+			let items: any[] | undefined = undefined;
+			const rawItems = el.getAttribute('data-items');
+			if (rawItems) {
+				try {
+					const parsed = JSON.parse(rawItems);
+					if (Array.isArray(parsed)) items = parsed;
+				} catch {
+					// fallback to default_props
+				}
+			}
+			return {
+				title: el.getAttribute('data-title') || '',
+				...(items ? { items } : {})
+			};
+		}
+	},
+	{
+		id: 'tabs',
+		category: 'layout',
+		label: '탭 / 단계별 매뉴얼',
+		icon: 'ph:tabs-bold',
+		description: '긴 안내문이나 매뉴얼을 깔끔한 탭 또는 단계별 스텝 UI로 전환',
+		selector: '[data-widget="tabs"]',
+		load: () => import('$lib/widgets/TabsWidget.svelte'),
+		mapProps: (el) => {
+			let items: any[] | undefined = undefined;
+			const rawItems = el.getAttribute('data-items');
+			if (rawItems) {
+				try {
+					const parsed = JSON.parse(rawItems);
+					if (Array.isArray(parsed)) items = parsed;
+				} catch {
+					// fallback to default_props
+				}
+			}
+			return {
+				title: el.getAttribute('data-title') || '',
+				mode: el.getAttribute('data-mode') || '',
+				...(items ? { items } : {})
+			};
+		}
+	},
+	{
+		id: 'schedule-upcoming',
+		category: 'live',
+		label: '다가오는 사내 일정',
+		icon: 'ph:calendar-dots-bold',
+		description: '향후 사내 일정을 실시간으로 조회해 D-Day 배지와 함께 표시',
+		selector: '[data-widget="schedule-upcoming"]',
+		load: () => import('$lib/widgets/ScheduleUpcomingWidget.svelte'),
+		mapProps: (el) => {
+			const rawLimit = Number(el.getAttribute('data-limit') || '5');
+			const rawDays = Number(el.getAttribute('data-days') || '30');
+			return {
+				title: el.getAttribute('data-title') || '',
+				limit: Number.isFinite(rawLimit) ? Math.max(1, Math.min(20, rawLimit)) : 5,
+				days: Number.isFinite(rawDays) ? Math.max(1, Math.min(365, rawDays)) : 30,
+				category: el.getAttribute('data-category') || ''
+			};
+		}
 	}
 ]);
 

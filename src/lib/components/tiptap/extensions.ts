@@ -749,11 +749,14 @@ export const LiveWidgetNode = Node.create({
 	addAttributes() {
 		return {
 			widget: { default: 'board-recent' },
-			slug: { default: 'notice' },
-			limit: { default: '5' },
+			slug: { default: '' },
+			limit: { default: '' },
+			days: { default: '' },
 			title: { default: '' },
-			layout: { default: 'list' },
-			category: { default: '' }
+			layout: { default: '' },
+			mode: { default: '' },
+			category: { default: '' },
+			items: { default: '' }
 		};
 	},
 
@@ -765,11 +768,14 @@ export const LiveWidgetNode = Node.create({
 					const dom = el as HTMLElement;
 					return {
 						widget: dom.getAttribute('data-widget') || 'board-recent',
-						slug: dom.getAttribute('data-slug') || 'notice',
-						limit: dom.getAttribute('data-limit') || '5',
+						slug: dom.getAttribute('data-slug') || '',
+						limit: dom.getAttribute('data-limit') || '',
+						days: dom.getAttribute('data-days') || '',
 						title: dom.getAttribute('data-title') || '',
-						layout: dom.getAttribute('data-layout') || 'list',
-						category: dom.getAttribute('data-category') || ''
+						layout: dom.getAttribute('data-layout') || '',
+						mode: dom.getAttribute('data-mode') || '',
+						category: dom.getAttribute('data-category') || '',
+						items: dom.getAttribute('data-items') || ''
 					};
 				}
 			}
@@ -782,9 +788,12 @@ export const LiveWidgetNode = Node.create({
 		};
 		if (HTMLAttributes.slug) attrs['data-slug'] = String(HTMLAttributes.slug);
 		if (HTMLAttributes.limit) attrs['data-limit'] = String(HTMLAttributes.limit);
+		if (HTMLAttributes.days) attrs['data-days'] = String(HTMLAttributes.days);
 		if (HTMLAttributes.title) attrs['data-title'] = String(HTMLAttributes.title);
 		if (HTMLAttributes.layout) attrs['data-layout'] = String(HTMLAttributes.layout);
+		if (HTMLAttributes.mode) attrs['data-mode'] = String(HTMLAttributes.mode);
 		if (HTMLAttributes.category) attrs['data-category'] = String(HTMLAttributes.category);
+		if (HTMLAttributes.items) attrs['data-items'] = String(HTMLAttributes.items);
 		return ['div', mergeAttributes(attrs)];
 	},
 
