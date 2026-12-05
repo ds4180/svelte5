@@ -219,11 +219,26 @@
 	}
 
 	/** @param {number | null} bundleId */
+	function extractServiceAppIds(rawList) {
+		if (!Array.isArray(rawList)) return [];
+		const seen = new Set();
+		const ids = [];
+		for (const item of rawList) {
+			const id =
+				item && typeof item === 'object' ? Number(item.app_id ?? item.id) : Number(item);
+			if (Number.isFinite(id) && id > 0 && !seen.has(id)) {
+				seen.add(id);
+				ids.push(id);
+			}
+		}
+		return ids;
+	}
+
 	function applyBundlePreset(bundleId) {
 		if (!bundleId) return;
 		const bundle = serviceInstances.find((i) => Number(i.id) === Number(bundleId));
 		if (!bundle) return;
-		editingBoard.service_app_ids = [...(bundle.service_app_ids || [])];
+		editingBoard.service_app_ids = extractServiceAppIds(bundle.service_app_ids);
 		toast.info(`'${bundle.name}' 번들 구성을 프리셋으로 불러왔습니다. 필요에 맞게 조정하세요.`);
 	}
 
