@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fastApi } from '$lib/api';
+	import { getAuthContext } from '$lib/runes/auth.svelte';
 	import { toast } from '$lib/runes/toast.svelte';
 	import Icon from '@iconify/svelte';
 
@@ -25,6 +26,45 @@
 	let confirmedMethod = $state<string | null>(null);
 	let confirmedAt = $state<string | null>(null);
 	let totalCount = $state(0);
+
+	let auth: ReturnType<typeof getAuthContext> | null = null;
+	try {
+		auth = getAuthContext();
+	} catch {
+		auth = null;
+	}
+	const isAdminViewer = $derived(
+		Boolean(auth?.canAccess?.({ action: 'read', minReadRank: 8 }) || Number(user?.rank_level ?? 0) >= 8)
+	);
+	let showConfirmers = $state(false);
+	let loadingConfirmers = $state(false);
+	let confirmers = $state<any[]>([]);
+
+	async function loadConfirmers() {
+		if (!resolvedKey || loadingConfirmers) return;
+		loadingConfirmers = true;
+		try {
+			const res = await fastApi<any>(
+				'GET',
+				`/api/v1/page/admin/confirmers/${encodeURIComponent(resolvedKey)}`,
+				{},
+				{ offline: false }
+			);
+			confirmers = Array.isArray(res?.confirmers) ? res.confirmers : [];
+			totalCount = Number(res?.total_count ?? confirmers.length);
+		} catch (err: any) {
+			toast.error(err?.detail || '확인자 명단을 불러오지 못했습니다.');
+		} finally {
+			loadingConfirmers = false;
+		}
+	}
+
+	async function toggleConfirmers() {
+		showConfirmers = !showConfirmers;
+		if (showConfirmers) {
+			await loadConfirmers();
+		}
+	}
 
 	function deriveDefaultKey(): string {
 		if (key && key.trim()) return key.trim();
@@ -91,6 +131,9 @@
 			confirmedAt = res?.confirmed_at || new Date().toISOString();
 			totalCount = Number(res?.total_count || totalCount + 1);
 			toast.success('필독 확인이 기록되었습니다.');
+			if (showConfirmers) {
+				await loadConfirmers();
+			}
 		} catch (err: any) {
 			toast.error(err?.detail || err?.message || '확인 처리 중 오류가 발생했습니다.');
 		} finally {
@@ -124,7 +167,16 @@
 			<div class="min-w-0">
 				<div class="flex flex-wrap items-center gap-2">
 					<h4 class="text-sm font-black text-slate-900">{title}</h4>
-					{#if totalCount > 0}
+					{#if isAdminViewer}
+						<button
+							type="button"
+							onclick={toggleConfirmers}
+							class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-black text-slate-700 transition hover:border-blue-300 hover:text-blue-600"
+						>
+							<Icon icon="ph:users-three-bold" class="h-3.5 w-3.5" />
+							확인자 명단 ({totalCount}명)
+						</button>
+					{:else if totalCount > 0}
 						<span
 							class="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600"
 						>
@@ -171,4 +223,52 @@
 			{/if}
 		</div>
 	</div>
+
+	{#if isAdminViewer && showConfirmers}
+		<div class="mt-4 rounded-xl border border-slate-200 bg-white p-3.5">
+			<div class="mb-2.5 flex items-center justify-between">
+				<span class="text-xs font-black text-slate-700">
+					필독 확인자 명단 (총 {confirmers.length}명)
+				</span>
+				<button
+					type="button"
+					onclick={loadConfirmers}
+					disabled={loadingConfirmers}
+					class="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
+				>
+					<Icon icon="ph:arrows-clockwise-bold" class="h-3.5 w-3.5" />
+					새로고침
+				</button>
+			</div>
+
+			{#if loadingConfirmers}
+				<p class="py-3 text-center text-xs text-slate-400">명단을 불러오는 중...</p>
+			{:else if confirmers.length === 0}
+				<p class="py-3 text-center text-xs text-slate-400">아직 확인한 사용자가 없습니다.</p>
+			{:else}
+				<div class="max-h-60 overflow-y-auto divide-y divide-slate-100">
+					{#each confirmers as item (item.id)}
+						<div class="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+							<div class="flex items-center gap-2">
+								<span class="font-black text-slate-800">{item.user_summary || item.real_name}</span>
+								{#if item.username}
+									<span class="text-[11px] text-slate-400">@{item.username}</span>
+								{/if}
+								{#if item.method === 'biometric'}
+									<span class="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-black text-indigo-700">
+										지문서명{item.device_name ? ` · ${item.device_name}` : ''}
+									</span>
+								{:else}
+									<span class="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-black text-emerald-700">
+										일반확인
+									</span>
+								{/if}
+							</div>
+							<span class="text-[11px] font-medium text-slate-500">{formatTime(item.confirmed_at)}</span>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</div>
+	{/if}
 </div>
