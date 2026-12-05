@@ -29,7 +29,7 @@
 		if (busy || typeof window === 'undefined') return;
 		busy = true;
 		const url = window.location.href;
-		const shareTitle = post?.subject || document.title;
+		const shareTitle = post?.title || post?.subject || document.title;
 		let channel = 'LINK';
 		try {
 			if (navigator.share) {
