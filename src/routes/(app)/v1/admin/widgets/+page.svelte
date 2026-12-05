@@ -219,6 +219,8 @@
 			newWidget.default_props_json = '{\n  "title": "❓ FAQ",\n  "items": [{ "q": "자주 묻는 질문", "a": "답변 내용" }]\n}';
 		} else if (engineId === 'link-grid') {
 			newWidget.default_props_json = '{\n  "title": "🚀 빠른 바로가기",\n  "cols": 3,\n  "items": [{ "label": "공지사항", "desc": "최신 공지", "href": "/v1/board/notice", "icon": "ph:megaphone-bold", "tone": "blue" }]\n}';
+		} else if (engineId === 'chart-advanced') {
+			newWidget.default_props_json = '{\n  "preset": "dual-axis-ops",\n  "title": "📊 월별 운행 실적 & 정시율 추이",\n  "subtitle": "이중 Y축 + 목표 기준선 + 데이터 라벨",\n  "height": 340\n}';
 		} else if (engineId === 'html-template') {
 			newWidget.default_props_json = '{\n  "title": "비상 연락망",\n  "phone": "064-000-0000"\n}';
 		} else {
@@ -884,7 +886,8 @@
 							<option value="checklist">인터랙티브 체크리스트 프리셋 (checklist)</option>
 							<option value="faq">검색형 FAQ 아코디언 프리셋 (faq)</option>
 							<option value="link-grid">퀵링크 포털 그리드 프리셋 (link-grid)</option>
-							<option value="chart">차트 엔진 프리셋 (chart)</option>
+							<option value="chart-advanced">고급 복합 차트 프리셋 (chart-advanced)</option>
+							<option value="chart">기본 차트 엔진 프리셋 (chart)</option>
 							<option value="slider">이미지 슬라이더 프리셋 (slider)</option>
 							<option value="pdf-embed">PDF 카드 프리셋 (pdf-embed)</option>
 							<option value="video-embed">동영상 카드 프리셋 (video-embed)</option>

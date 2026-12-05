@@ -428,6 +428,34 @@ registerWidgets([
 				...(items ? { items } : {})
 			};
 		}
+	},
+	{
+		id: 'chart-advanced',
+		category: 'data',
+		label: '고급 복합 차트 (Chart.js Pro)',
+		icon: 'ph:chart-line-bold',
+		description: '이중 Y축·복합 차트·그라데이션·목표 기준선·데이터 라벨·레이더·PNG 저장 지원',
+		selector: '[data-widget="chart-advanced"]',
+		load: () => import('$lib/widgets/AdvancedChartWidget.svelte'),
+		mapProps: (el) => {
+			let config: any = undefined;
+			const rawConfig = el.getAttribute('data-config');
+			if (rawConfig) {
+				try {
+					config = JSON.parse(rawConfig);
+				} catch {
+					// fallback to preset/default_props
+				}
+			}
+			const rawHeight = Number(el.getAttribute('data-height') || '');
+			return {
+				preset: el.getAttribute('data-preset') || '',
+				title: el.getAttribute('data-title') || '',
+				subtitle: el.getAttribute('data-subtitle') || '',
+				...(Number.isFinite(rawHeight) && rawHeight > 0 ? { height: rawHeight } : {}),
+				...(config ? { config } : {})
+			};
+		}
 	}
 ]);
 
