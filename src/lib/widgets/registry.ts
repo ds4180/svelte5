@@ -291,6 +291,30 @@ export interface HydrationHandle {
 	destroy: () => void;
 }
 
+export interface HydrationOptions {
+	user?: any;
+	onComplete?: () => void;
+}
+
+function buildUserTemplateVars(user: any): Record<string, string | number> {
+	if (!user) {
+		return {
+			user_id: '',
+			username: '손님',
+			user_name: '손님',
+			user_rank: 'Lv.0',
+			user_group: ''
+		};
+	}
+	return {
+		user_id: user.id ?? '',
+		username: user.username || '손님',
+		user_name: user.real_name || user.username || '손님',
+		user_rank: `Lv.${user.rank_level ?? 0}`,
+		user_group: user.primary_group || ''
+	};
+}
+
 /**
  * 주어진 DOM 컨테이너 내부에서 등록된 위젯 마커를 탐색하여
  * 백엔드 런타임 정책(is_active · min_read_rank) 검증 후 비동기 지연 로드 + Svelte mount를 수행합니다.
@@ -298,7 +322,7 @@ export interface HydrationHandle {
  */
 export function hydrateWidgets(
 	container: HTMLElement,
-	options?: { onComplete?: () => void }
+	options?: HydrationOptions
 ): HydrationHandle {
 	let cancelled = false;
 	const mountedInstances: any[] = [];
@@ -394,11 +418,12 @@ export function hydrateWidgets(
 						const mod = await import('$lib/widgets/HtmlTemplateWidget.svelte');
 						if (cancelled || !container.contains(el)) return;
 						el.innerHTML = '';
+						const userVars = buildUserTemplateVars(options?.user);
 						const instance = mount(mod.default, {
 							target: el,
 							props: {
 								template: policy.html_template || '',
-								vars: { ...(policy.default_props || {}), ...datasetVars }
+								vars: { ...userVars, ...(policy.default_props || {}), ...datasetVars }
 							}
 						});
 						mountedInstances.push(instance);

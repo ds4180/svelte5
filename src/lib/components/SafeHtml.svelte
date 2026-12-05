@@ -5,6 +5,7 @@
 	import PdfCard from '$lib/components/PdfCard.svelte';
 	import VideoCard from '$lib/components/VideoCard.svelte';
 	import { hydrateWidgets, type HydrationHandle } from '$lib/widgets/registry';
+	import { getAuthContext } from '$lib/runes/auth.svelte';
 	import { pdfViewer } from '$lib/runes/pdfViewer.svelte';
 	import { videoViewer } from '$lib/runes/videoViewer.svelte';
 	import { textViewer } from '$lib/runes/textViewer.svelte';
@@ -31,6 +32,13 @@
 	let mounted = $state(false);
 	let container: HTMLDivElement | undefined = $state();
 	const safeHtml = $derived(mounted ? sanitizeHtml(html) : '');
+
+	let auth: ReturnType<typeof getAuthContext> | null = null;
+	try {
+		auth = getAuthContext();
+	} catch {
+		auth = null;
+	}
 
 	type PreviewImage = { src: string; alt: string };
 	let previewImages = $state<PreviewImage[]>([]);
@@ -330,9 +338,10 @@
 				}
 			});
 
-			// 🧩 동적 위젯 레지스트리 일괄 하이드레이션 (차트 · 슬라이더 · PDF/동영상 임베드 · 실시간 위젯)
+			// 🧩 동적 위젯 레지스트리 일괄 하이드레이션 (차트 · 슬라이더 · PDF/동영상 임베드 · 실시간 위젯 + 현재 접속자 컨텍스트)
 			const currentContainer = container;
 			registryHandle = hydrateWidgets(currentContainer, {
+				user: auth?.user ?? null,
 				onComplete: () => {
 					if (!cancelled && currentContainer) {
 						groupMediaCardTrays(currentContainer);
