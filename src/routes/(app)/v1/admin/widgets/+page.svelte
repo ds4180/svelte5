@@ -881,6 +881,14 @@
 							<option value="read-confirm">필독 확인 버튼 프리셋 (read-confirm)</option>
 							<option value="biometric-confirm">지문인식 필독 서명 프리셋 (biometric-confirm)</option>
 							<option value="approval">승인 · 결재 위젯 프리셋 (approval)</option>
+							<option value="reaction">좋아요 · 반응 위젯 프리셋 (reaction)</option>
+							<option value="attendance">참석 · 신청 여부 프리셋 (attendance)</option>
+							<option value="vote">간편 투표 위젯 프리셋 (vote)</option>
+							<option value="rating">별점 · 평가 위젯 프리셋 (rating)</option>
+							<option value="bookmark">북마크 · 스크랩 위젯 프리셋 (bookmark)</option>
+							<option value="subscribe">알림 구독 위젯 프리셋 (subscribe)</option>
+							<option value="share">공유하기 위젯 프리셋 (share)</option>
+							<option value="report">신고 접수 위젯 프리셋 (report)</option>
 							<option value="my-status">내 현황 대시보드 프리셋 (my-status)</option>
 							<option value="alert-banner">실시간 긴급공지 배너 프리셋 (alert-banner)</option>
 							<option value="page-toc">페이지 자동 목차 프리셋 (page-toc)</option>

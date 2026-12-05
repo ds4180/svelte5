@@ -324,7 +324,7 @@
 
 						<div class="space-y-3 text-xs">
 							<!-- 공통: 제목 -->
-							{#if !['alert-banner'].includes(activeEngine)}
+							{#if !['alert-banner', 'bookmark', 'subscribe', 'share', 'report'].includes(activeEngine)}
 								<div>
 									<label class="mb-1 block font-black text-slate-700" for="wi-title">
 										제목 (data-title)
@@ -414,6 +414,65 @@
 											<option value="8">Lv.8 이상 (운영 관리자)</option>
 											<option value="9">Lv.9 (최고 관리자 전용)</option>
 										</select>
+									</div>
+								</div>
+							{:else if activeEngine === 'reaction'}
+								<div class="grid grid-cols-2 gap-2.5">
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-rkey">고유 반응 키 (data-key)</label>
+										<input id="wi-rkey" type="text" bind:value={formFields['key']} placeholder="비워두면 페이지 경로 자동 생성" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
+									</div>
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-rdis">싫어요 버튼 표시</label>
+										<select id="wi-rdis" bind:value={formFields['show-dislike']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
+											<option value="true">표시</option>
+											<option value="false">숨김 (좋아요만)</option>
+										</select>
+									</div>
+								</div>
+							{:else if activeEngine === 'attendance'}
+								<div class="grid grid-cols-2 gap-2.5">
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-atkey">고유 행사 키 (data-key)</label>
+										<input id="wi-atkey" type="text" bind:value={formFields['key']} placeholder="예: event-2026-01" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
+									</div>
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-atcap">참석 정원 (0 = 무제한)</label>
+										<input id="wi-atcap" type="number" min="0" bind:value={formFields['max-capacity']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+									</div>
+								</div>
+							{:else if activeEngine === 'vote'}
+								<div class="grid grid-cols-2 gap-2.5">
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-vkey">고유 투표 키 (data-key)</label>
+										<input id="wi-vkey" type="text" bind:value={formFields['key']} placeholder="예: vote-2026-01" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
+									</div>
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-vmulti">복수 선택 허용</label>
+										<select id="wi-vmulti" bind:value={formFields['multiple']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
+											<option value="false">단일 선택 (1인 1표)</option>
+											<option value="true">복수 선택 허용</option>
+										</select>
+									</div>
+								</div>
+								<div>
+									<label class="mb-1 block font-black text-slate-700" for="wi-vopts">투표 선택지 (쉼표 구분)</label>
+									<input id="wi-vopts" type="text" bind:value={formFields['options']} placeholder="예: 찬성, 반대, 보류" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+								</div>
+							{:else if activeEngine === 'rating'}
+								<div>
+									<label class="mb-1 block font-black text-slate-700" for="wi-rtkey">고유 평가 키 (data-key)</label>
+									<input id="wi-rtkey" type="text" bind:value={formFields['key']} placeholder="예: rating-2026-01" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
+								</div>
+							{:else if ['bookmark', 'subscribe', 'share', 'report'].includes(activeEngine)}
+								<div class="grid grid-cols-2 gap-2.5">
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-ukey">고유 키 (data-key)</label>
+										<input id="wi-ukey" type="text" bind:value={formFields['key']} placeholder="비워두면 페이지 경로 자동 생성" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
+									</div>
+									<div>
+										<label class="mb-1 block font-black text-slate-700" for="wi-ulbl">버튼 문구 (data-label)</label>
+										<input id="wi-ulbl" type="text" bind:value={formFields['label']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
 									</div>
 								</div>
 							{:else if activeEngine === 'countdown'}

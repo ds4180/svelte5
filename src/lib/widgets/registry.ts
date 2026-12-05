@@ -308,6 +308,141 @@ registerWidgets([
 		}
 	},
 	{
+		id: 'reaction',
+		category: 'live',
+		label: '좋아요 · 반응 위젯',
+		icon: 'ph:thumbs-up-bold',
+		description: '페이지 본문 좋아요·싫어요 반응 버튼 및 실시간 카운트',
+		selector: '[data-widget="reaction"]',
+		passUser: true,
+		load: () => import('$lib/widgets/ReactionWidget.svelte'),
+		mapProps: (el) => {
+			const showDislikeAttr = el.getAttribute('data-show-dislike');
+			return {
+				key: el.getAttribute('data-key') || '',
+				title: el.getAttribute('data-title') || '',
+				...(showDislikeAttr !== null ? { showDislike: showDislikeAttr !== 'false' } : {})
+			};
+		}
+	},
+	{
+		id: 'attendance',
+		category: 'live',
+		label: '참석 · 신청 여부 위젯',
+		icon: 'ph:calendar-check-bold',
+		description: '참석/미정/불참 응답 버튼 + 정원 제한 + 응답자 명단',
+		selector: '[data-widget="attendance"]',
+		passUser: true,
+		load: () => import('$lib/widgets/AttendanceWidget.svelte'),
+		mapProps: (el) => {
+			const rawCap = Number(el.getAttribute('data-max-capacity') || '');
+			return {
+				key: el.getAttribute('data-key') || '',
+				title: el.getAttribute('data-title') || '',
+				...(Number.isFinite(rawCap) && rawCap > 0 ? { maxCapacity: rawCap } : {})
+			};
+		}
+	},
+	{
+		id: 'vote',
+		category: 'live',
+		label: '간편 투표 위젯',
+		icon: 'ph:chart-bar-horizontal-bold',
+		description: '찬반·다지선다 실시간 투표 및 득표율 막대그래프',
+		selector: '[data-widget="vote"]',
+		passUser: true,
+		load: () => import('$lib/widgets/VoteWidget.svelte'),
+		mapProps: (el) => {
+			let options: string[] | undefined = undefined;
+			const rawOpts = el.getAttribute('data-options');
+			if (rawOpts) {
+				try {
+					const parsed = JSON.parse(rawOpts);
+					if (Array.isArray(parsed)) options = parsed.map(String);
+				} catch {
+					options = rawOpts.split(',').map((s) => s.trim()).filter(Boolean);
+				}
+			}
+			const multiAttr = el.getAttribute('data-multiple');
+			return {
+				key: el.getAttribute('data-key') || '',
+				title: el.getAttribute('data-title') || '',
+				...(options && options.length > 0 ? { options } : {}),
+				...(multiAttr !== null ? { multiple: multiAttr === 'true' } : {})
+			};
+		}
+	},
+	{
+		id: 'rating',
+		category: 'live',
+		label: '별점 · 평가 위젯',
+		icon: 'ph:star-fill',
+		description: '1~5점 별점 평가 및 평균 점수·참여 인원 표시',
+		selector: '[data-widget="rating"]',
+		passUser: true,
+		load: () => import('$lib/widgets/RatingWidget.svelte'),
+		mapProps: (el) => ({
+			key: el.getAttribute('data-key') || '',
+			title: el.getAttribute('data-title') || ''
+		})
+	},
+	{
+		id: 'bookmark',
+		category: 'live',
+		label: '북마크 · 스크랩 위젯',
+		icon: 'ph:bookmark-simple-bold',
+		description: '페이지 북마크/스크랩 토글 및 누적 수 표시',
+		selector: '[data-widget="bookmark"]',
+		passUser: true,
+		load: () => import('$lib/widgets/BookmarkWidget.svelte'),
+		mapProps: (el) => ({
+			key: el.getAttribute('data-key') || '',
+			label: el.getAttribute('data-label') || ''
+		})
+	},
+	{
+		id: 'subscribe',
+		category: 'live',
+		label: '알림 구독 위젯',
+		icon: 'ph:bell-bold',
+		description: '페이지 업데이트 알림 구독 토글 및 구독자 수 표시',
+		selector: '[data-widget="subscribe"]',
+		passUser: true,
+		load: () => import('$lib/widgets/SubscribeWidget.svelte'),
+		mapProps: (el) => ({
+			key: el.getAttribute('data-key') || '',
+			label: el.getAttribute('data-label') || ''
+		})
+	},
+	{
+		id: 'share',
+		category: 'live',
+		label: '공유하기 위젯',
+		icon: 'ph:share-network-bold',
+		description: '링크 복사·모바일 네이티브 공유 및 공유 횟수 집계',
+		selector: '[data-widget="share"]',
+		passUser: true,
+		load: () => import('$lib/widgets/ShareWidget.svelte'),
+		mapProps: (el) => ({
+			key: el.getAttribute('data-key') || '',
+			label: el.getAttribute('data-label') || ''
+		})
+	},
+	{
+		id: 'report',
+		category: 'live',
+		label: '신고 접수 위젯',
+		icon: 'ph:flag-bold',
+		description: '페이지 오류·부적절 내용 신고 접수 및 보안 감사로그 기록',
+		selector: '[data-widget="report"]',
+		passUser: true,
+		load: () => import('$lib/widgets/ReportWidget.svelte'),
+		mapProps: (el) => ({
+			key: el.getAttribute('data-key') || '',
+			label: el.getAttribute('data-label') || ''
+		})
+	},
+	{
 		id: 'my-status',
 		category: 'live',
 		label: '내 현황 대시보드 카드',
