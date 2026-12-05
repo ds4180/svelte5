@@ -446,6 +446,8 @@
 									<div>
 										<label class="mb-1 block font-black text-slate-700" for="wi-cpreset">기본 예제 프리셋</label>
 										<select id="wi-cpreset" bind:value={formFields['preset']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
+											<option value="basic-bar">기본 막대 차트 (basic-bar)</option>
+											<option value="basic-doughnut">기본 도넛/비율 차트 (basic-doughnut)</option>
 											<option value="dual-axis-ops">이중 Y축 복합 차트 (dual-axis-ops)</option>
 											<option value="radar-quality">다차원 비교 레이더 차트 (radar-quality)</option>
 										</select>

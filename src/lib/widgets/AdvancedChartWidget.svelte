@@ -65,6 +65,48 @@
 	}
 
 	const PRESET_CONFIGS: Record<string, { title: string; subtitle: string; config: AdvancedChartConfig }> = {
+		'basic-bar': {
+			title: '📊 월별 기본 실적 막대 차트',
+			subtitle: '가장 많이 쓰는 기본 막대 차트 (데이터 라벨 + 표 전환 + PNG 저장)',
+			config: {
+				chartType: 'bar',
+				labels: ['1월', '2월', '3월', '4월', '5월', '6월'],
+				yLabel: '건수',
+				yUnit: '건',
+				yMin: 0,
+				showDataLabels: true,
+				showLegend: true,
+				datasets: [
+					{
+						label: '2026년 실적',
+						type: 'bar',
+						color: '#3b82f6',
+						unit: '건',
+						borderRadius: 8,
+						data: [120, 145, 132, 168, 184, 210]
+					}
+				]
+			}
+		},
+		'basic-doughnut': {
+			title: '🍩 항목별 구성 비율 (도넛 차트)',
+			subtitle: '부서·유형별 점유율을 한눈에 비교하는 기본 도넛 차트',
+			config: {
+				chartType: 'doughnut',
+				labels: ['정상 운행', '점검 대기', '예비 차량', '기타'],
+				yUnit: '대',
+				showDataLabels: false,
+				showLegend: true,
+				datasets: [
+					{
+						label: '차량 현황',
+						color: '#3b82f6',
+						unit: '대',
+						data: [68, 12, 15, 5]
+					}
+				]
+			}
+		},
 		'dual-axis-ops': {
 			title: '📊 월별 운행 실적 & 정시율 추이 (이중 Y축 복합 차트)',
 			subtitle: '막대(운행 건수) + 그라데이션 꺾은선(정시율 %) + 목표 기준선(98%)',
@@ -277,7 +319,10 @@
 			const baseColor = ds.color || palette[i % palette.length];
 			const dsType = ds.type || (chartType === 'bar' || chartType === 'line' ? chartType : undefined);
 
-			let bg: any = hexToRgba(baseColor, dsType === 'bar' ? 0.82 : 0.2);
+			let bg: any =
+				chartType === 'doughnut' || chartType === 'polarArea'
+					? ds.data.map((_, idx) => hexToRgba(palette[idx % palette.length], 0.85))
+					: hexToRgba(baseColor, dsType === 'bar' ? 0.82 : 0.2);
 			if (ds.gradientFill && ctx && !isRadial) {
 				const grad = ctx.createLinearGradient(0, 0, 0, resolvedHeight);
 				grad.addColorStop(0, hexToRgba(baseColor, 0.36));
@@ -291,8 +336,13 @@
 				...(dsType && !isRadial ? { type: dsType } : {}),
 				...(ds.yAxisID && !isRadial ? { yAxisID: ds.yAxisID } : {}),
 				backgroundColor: bg,
-				borderColor: baseColor,
-				borderWidth: dsType === 'line' || chartType === 'radar' ? 2.5 : 1.5,
+				borderColor: chartType === 'doughnut' || chartType === 'polarArea' ? '#ffffff' : baseColor,
+				borderWidth:
+					chartType === 'doughnut' || chartType === 'polarArea'
+						? 2
+						: dsType === 'line' || chartType === 'radar'
+							? 2.5
+							: 1.5,
 				borderRadius: dsType === 'bar' ? (ds.borderRadius ?? 6) : 0,
 				borderDash: ds.borderDash,
 				fill: ds.gradientFill ? true : Boolean(ds.fill),
