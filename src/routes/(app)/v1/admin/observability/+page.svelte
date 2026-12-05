@@ -13,6 +13,7 @@
 	import * as api from '$lib/api/admin';
 	import { getSiteTitle } from '$lib/config/site';
 	import { getAuthContext } from '$lib/runes/auth.svelte';
+	import { textViewer } from '$lib/runes/textViewer.svelte';
 	import { toast } from '$lib/runes/toast.svelte';
 	import {
 		buildAppFilterOptions,
@@ -29,6 +30,7 @@
 
 	import ObservabilityLogsTab from './components/ObservabilityLogsTab.svelte';
 	import ObservabilityModals from './components/ObservabilityModals.svelte';
+	import ObservabilityExportModal from './components/ObservabilityExportModal.svelte';
 	import ObservabilitySessionsTab from './components/ObservabilitySessionsTab.svelte';
 	import ObservabilitySettingsTab from './components/ObservabilitySettingsTab.svelte';
 
@@ -151,20 +153,27 @@
 		}
 	}
 
+	let showExportModal = $state(false);
+
 	function handleExportAuditCsv() {
 		if (!obsSettings.allow_csv_export) {
 			toast.warning('현재 관제 정책에 의해 CSV 내보내기가 비활성화되어 있습니다.');
 			return;
 		}
-		const url = api.adminGetAuditLogsExportUrl({
-			log_type: currentTab !== 'SESSIONS' && currentTab !== 'SETTINGS' ? currentTab : undefined,
-			app_id: appFilter || undefined,
-			severity: severityFilter || undefined,
-			query: searchKeyword.trim() || undefined,
-			limit: obsSettings.csv_export_max_rows
+		showExportModal = true;
+	}
+
+	function handlePreviewSystemLog() {
+		if (!obsSettings.allow_system_log_download) {
+			toast.warning('현재 관제 정책에 의해 원시 콘솔 로그 조회/다운로드가 비활성화되어 있습니다.');
+			return;
+		}
+		const url = api.adminGetSystemLogDownloadUrl();
+		textViewer.open({
+			url,
+			title: 'system_console.log',
+			downloadUrl: url
 		});
-		toast.info(`감사로그 CSV 다운로드(최대 ${obsSettings.csv_export_max_rows.toLocaleString()}건)를 시작합니다...`);
-		window.location.href = url;
 	}
 
 	function handleDownloadSystemLog() {
@@ -266,16 +275,39 @@
 				<span>{obsSettings.ui_auto_refresh_sec}초 자동 갱신</span>
 			</label>
 
-			{#if obsSettings.allow_system_log_download}
+			{#if obsSettings.allow_csv_export}
 				<button
 					type="button"
-					onclick={handleDownloadSystemLog}
-					class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-black text-slate-100 shadow-2xs transition hover:bg-slate-700 active:scale-95"
-					title="서버 런타임 원시 콘솔 로그(최대 {obsSettings.system_log_max_download_mb}MB) 다운로드"
+					onclick={handleExportAuditCsv}
+					class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-black text-emerald-800 shadow-2xs transition hover:bg-emerald-100 active:scale-95"
+					title="기간·행위 필터로 감사로그 CSV 또는 인쇄 보고서 추출"
 				>
-					<Icon icon="solar:server-square-bold-duotone" class="text-base text-emerald-400" />
-					<span>콘솔 로그 (.log)</span>
+					<Icon icon="ph:file-csv-bold" class="text-base text-emerald-600" />
+					<span>리포트 내보내기</span>
 				</button>
+			{/if}
+
+			{#if obsSettings.allow_system_log_download}
+				<div class="inline-flex items-center overflow-hidden rounded-xl border border-slate-700 bg-slate-800 shadow-2xs">
+					<button
+						type="button"
+						onclick={handlePreviewSystemLog}
+						class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-black text-slate-100 transition hover:bg-slate-700"
+						title="서버 원시 콘솔 로그 앱 내 미리보기 (모달 내 다운로드 포함)"
+					>
+						<Icon icon="solar:server-square-bold-duotone" class="text-base text-emerald-400" />
+						<span>콘솔 로그 보기</span>
+					</button>
+					<button
+						type="button"
+						onclick={handleDownloadSystemLog}
+						class="border-l border-slate-700 px-2.5 py-2 text-xs font-black text-slate-300 transition hover:bg-slate-700 hover:text-white"
+						title="원본 .log 파일 바로 다운로드 (최대 {obsSettings.system_log_max_download_mb}MB)"
+						aria-label="콘솔 로그 다운로드"
+					>
+						<Icon icon="ph:download-simple-bold" class="text-sm" />
+					</button>
+				</div>
 			{/if}
 
 			<button
@@ -497,4 +529,16 @@
 	{isKicking}
 	onCloseKick={() => (kickTargetSession = null)}
 	onConfirmKick={handleConfirmKick}
+/>
+
+<!-- 리포트 / CSV 내보내기 모달 (기간·행위 필터 + 사전 건수 확인 + 인쇄 보고서) -->
+<ObservabilityExportModal
+	bind:open={showExportModal}
+	initialLogType={currentTab}
+	initialAppId={appFilter}
+	initialSeverity={severityFilter}
+	initialQuery={searchKeyword}
+	appOptions={summary?.app_options || []}
+	maxRows={obsSettings.csv_export_max_rows}
+	allowCsvExport={obsSettings.allow_csv_export}
 />
