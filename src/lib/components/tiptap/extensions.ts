@@ -749,14 +749,7 @@ export const LiveWidgetNode = Node.create({
 	addAttributes() {
 		return {
 			widget: { default: 'board-recent' },
-			slug: { default: '' },
-			limit: { default: '' },
-			days: { default: '' },
-			title: { default: '' },
-			layout: { default: '' },
-			mode: { default: '' },
-			category: { default: '' },
-			items: { default: '' }
+			attrsJson: { default: '{}' }
 		};
 	},
 
@@ -766,16 +759,16 @@ export const LiveWidgetNode = Node.create({
 				tag: 'div[data-widget]',
 				getAttrs: (el) => {
 					const dom = el as HTMLElement;
+					const widget = (dom.getAttribute('data-widget') || 'board-recent').trim();
+					const extra: Record<string, string> = {};
+					for (const attr of Array.from(dom.attributes)) {
+						if (attr.name.startsWith('data-') && attr.name !== 'data-widget' && attr.value !== '') {
+							extra[attr.name.slice(5)] = attr.value;
+						}
+					}
 					return {
-						widget: dom.getAttribute('data-widget') || 'board-recent',
-						slug: dom.getAttribute('data-slug') || '',
-						limit: dom.getAttribute('data-limit') || '',
-						days: dom.getAttribute('data-days') || '',
-						title: dom.getAttribute('data-title') || '',
-						layout: dom.getAttribute('data-layout') || '',
-						mode: dom.getAttribute('data-mode') || '',
-						category: dom.getAttribute('data-category') || '',
-						items: dom.getAttribute('data-items') || ''
+						widget,
+						attrsJson: JSON.stringify(extra)
 					};
 				}
 			}
@@ -784,16 +777,23 @@ export const LiveWidgetNode = Node.create({
 
 	renderHTML({ HTMLAttributes }) {
 		const attrs: Record<string, string> = {
-			'data-widget': HTMLAttributes.widget || 'board-recent'
+			'data-widget': String(HTMLAttributes.widget || 'board-recent')
 		};
-		if (HTMLAttributes.slug) attrs['data-slug'] = String(HTMLAttributes.slug);
-		if (HTMLAttributes.limit) attrs['data-limit'] = String(HTMLAttributes.limit);
-		if (HTMLAttributes.days) attrs['data-days'] = String(HTMLAttributes.days);
-		if (HTMLAttributes.title) attrs['data-title'] = String(HTMLAttributes.title);
-		if (HTMLAttributes.layout) attrs['data-layout'] = String(HTMLAttributes.layout);
-		if (HTMLAttributes.mode) attrs['data-mode'] = String(HTMLAttributes.mode);
-		if (HTMLAttributes.category) attrs['data-category'] = String(HTMLAttributes.category);
-		if (HTMLAttributes.items) attrs['data-items'] = String(HTMLAttributes.items);
+		try {
+			const parsed =
+				typeof HTMLAttributes.attrsJson === 'string'
+					? JSON.parse(HTMLAttributes.attrsJson || '{}')
+					: HTMLAttributes.attrsJson || {};
+			if (parsed && typeof parsed === 'object') {
+				for (const [k, v] of Object.entries(parsed)) {
+					if (k && k !== 'widget' && v !== undefined && v !== null && String(v) !== '') {
+						attrs[`data-${k}`] = String(v);
+					}
+				}
+			}
+		} catch {
+			// ignore malformed json
+		}
 		return ['div', mergeAttributes(attrs)];
 	},
 
@@ -802,24 +802,75 @@ export const LiveWidgetNode = Node.create({
 			let currentNode = node;
 			const box = document.createElement('div');
 			box.className =
-				'my-3 flex items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/70 px-4 py-3 text-xs';
+				'my-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/70 px-4 py-3 text-xs';
 			box.contentEditable = 'false';
 
 			const info = document.createElement('div');
-			info.className = 'min-w-0';
+			info.className = 'min-w-0 flex-1';
+
+			const parseAttrs = (n: typeof node): Record<string, string> => {
+				try {
+					const parsed = JSON.parse(n.attrs.attrsJson || '{}');
+					return parsed && typeof parsed === 'object' ? parsed : {};
+				} catch {
+					return {};
+				}
+			};
+
+			const escapeText = (s: string) =>
+				s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 			const updateInfo = (n: typeof node) => {
-				const w = n.attrs.widget || 'board-recent';
-				const t = n.attrs.title || `${n.attrs.slug || 'notice'} 최신글`;
-				const meta = `slug=${n.attrs.slug || 'notice'} · ${n.attrs.limit || 5}건 · ${n.attrs.layout || 'list'}`;
-				info.innerHTML = `<div class="font-black text-blue-900">🧩 실시간 위젯 [${w}] — ${t}</div><div class="mt-0.5 font-mono text-[11px] text-blue-600/80">${meta} (저장 후 페이지에서 실시간 렌더링)</div>`;
+				const w = String(n.attrs.widget || 'board-recent');
+				const extra = parseAttrs(n);
+				const titleText = extra.title || extra.slug || extra.preset || extra.key || '기본 설정';
+				const minRank = Number(extra['min-rank'] || '0');
+				const rankBadge =
+					Number.isFinite(minRank) && minRank > 0
+						? `<span class="ml-1.5 inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">🔒 Lv.${minRank}+ 전용</span>`
+						: '';
+				const previewPairs = Object.entries(extra)
+					.filter(([k]) => k !== 'title' && k !== 'min-rank')
+					.slice(0, 4)
+					.map(([k, v]) => `${k}=${v.length > 28 ? `${v.slice(0, 28)}…` : v}`)
+					.join(' · ');
+
+				info.innerHTML =
+					`<div class="flex flex-wrap items-center font-black text-blue-900">🧩 위젯 [${escapeText(w)}] — ${escapeText(titleText)}${rankBadge}</div>` +
+					`<div class="mt-0.5 truncate font-mono text-[11px] text-blue-600/80">${escapeText(previewPairs || '기본 속성(default_props) 사용')} · 저장 후 실시간 렌더링</div>`;
 			};
 			updateInfo(currentNode);
+
+			const btnGroup = document.createElement('div');
+			btnGroup.className = 'flex shrink-0 items-center gap-1.5';
+
+			const editBtn = document.createElement('button');
+			editBtn.type = 'button';
+			editBtn.className =
+				'rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-50 cursor-pointer';
+			editBtn.textContent = '설정/수정';
+			editBtn.addEventListener('click', (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				const pos = typeof getPos === 'function' ? getPos() : null;
+				if (typeof pos === 'number') {
+					box.dispatchEvent(
+						new CustomEvent('tiptap:edit-widget', {
+							bubbles: true,
+							detail: {
+								pos,
+								widget: String(currentNode.attrs.widget || 'board-recent'),
+								attrs: parseAttrs(currentNode)
+							}
+						})
+					);
+				}
+			});
 
 			const delBtn = document.createElement('button');
 			delBtn.type = 'button';
 			delBtn.className =
-				'shrink-0 rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 cursor-pointer';
+				'rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 cursor-pointer';
 			delBtn.textContent = '삭제';
 			delBtn.addEventListener('click', (e) => {
 				e.preventDefault();
@@ -834,8 +885,10 @@ export const LiveWidgetNode = Node.create({
 				}
 			});
 
+			btnGroup.appendChild(editBtn);
+			btnGroup.appendChild(delBtn);
 			box.appendChild(info);
-			box.appendChild(delBtn);
+			box.appendChild(btnGroup);
 
 			return {
 				dom: box,

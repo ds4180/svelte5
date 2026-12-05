@@ -462,6 +462,10 @@ registerWidgets([
 export interface WidgetRuntimePolicy {
 	engine_id?: string;
 	is_builtin?: boolean;
+	label?: string;
+	category?: string;
+	icon?: string;
+	description?: string;
 	is_active: boolean;
 	min_read_rank: number;
 	allowed: boolean;
@@ -637,8 +641,15 @@ export function hydrateWidgets(
 					const Component = mod?.default;
 					if (!Component) return;
 
+					const userRank = Number(options?.user?.rank_level ?? 0);
 					for (const el of nodes) {
 						if (cancelled || !container.contains(el)) continue;
+						const instanceMinRank = Number(el.getAttribute('data-min-rank') || '0');
+						if (Number.isFinite(instanceMinRank) && instanceMinRank > 0 && userRank < 9 && userRank < instanceMinRank) {
+							el.innerHTML = '';
+							el.style.display = 'none';
+							continue;
+						}
 						const rawProps = def.mapProps(el);
 						if (!rawProps) continue;
 
@@ -674,7 +685,13 @@ export function hydrateWidgets(
 				allCustomNodes.map(async (el) => {
 					const wid = (el.getAttribute('data-widget') || '').trim();
 					const policy = policies[wid];
-					if (!policy || !policy.allowed) {
+					const userRank = Number(options?.user?.rank_level ?? 0);
+					const instanceMinRank = Number(el.getAttribute('data-min-rank') || '0');
+					if (
+						!policy ||
+						!policy.allowed ||
+						(Number.isFinite(instanceMinRank) && instanceMinRank > 0 && userRank < 9 && userRank < instanceMinRank)
+					) {
 						el.innerHTML = '';
 						el.style.display = 'none';
 						return;

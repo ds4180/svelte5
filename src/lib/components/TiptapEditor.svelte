@@ -28,6 +28,7 @@
 		parseChartDatasets
 	} from '$lib/components/tiptap/extensions';
 	import SliderBuilderModal from '$lib/components/tiptap/SliderBuilderModal.svelte';
+	import WidgetInsertModal from '$lib/components/tiptap/WidgetInsertModal.svelte';
 	import '$lib/components/tiptap/tiptap-blocks.css';
 	import { env } from '$env/dynamic/public';
 	import { getAuthContext } from '$lib/runes/auth.svelte';
@@ -135,6 +136,10 @@
 	let showSliderModal = $state(false);
 	let editingSliderPos = $state(null);
 	let sliderInitialAttrs = $state(null);
+	let showWidgetModal = $state(false);
+	let editingWidgetPos = $state(null);
+	let widgetInitialId = $state('');
+	let widgetInitialAttrs = $state(null);
 	let showUploadModal = $state(false);
 	let showPersonalPicker = $state(false);
 	let activeBlockModal = $state(/** @type {'chart' | 'action' | 'embed' | null} */ (null));
@@ -383,6 +388,51 @@
 		}
 		editingSliderPos = null;
 		sliderInitialAttrs = null;
+	};
+
+	const openNewWidgetModal = () => {
+		editingWidgetPos = null;
+		widgetInitialId = '';
+		widgetInitialAttrs = null;
+		showWidgetModal = true;
+	};
+
+	const handleEditWidgetEvent = (e) => {
+		const detail = e?.detail || {};
+		editingWidgetPos = typeof detail.pos === 'number' ? detail.pos : null;
+		widgetInitialId = detail.widget || '';
+		widgetInitialAttrs = detail.attrs || null;
+		showWidgetModal = true;
+	};
+
+	const handleSaveWidget = (payload) => {
+		if (!editor || !payload?.widget) return;
+		const nodeAttrs = {
+			widget: payload.widget,
+			attrsJson: JSON.stringify(payload.attrs || {})
+		};
+		if (typeof editingWidgetPos === 'number') {
+			editor
+				.chain()
+				.focus()
+				.setNodeSelection(editingWidgetPos)
+				.updateAttributes('liveWidget', nodeAttrs)
+				.run();
+			toast.success(`위젯 [${payload.widget}] 설정이 수정되었습니다.`);
+		} else {
+			editor
+				.chain()
+				.focus()
+				.insertContent({
+					type: 'liveWidget',
+					attrs: nodeAttrs
+				})
+				.run();
+			toast.success(`위젯 [${payload.widget}]이(가) 본문에 삽입되었습니다.`);
+		}
+		editingWidgetPos = null;
+		widgetInitialId = '';
+		widgetInitialAttrs = null;
 	};
 
 	const insertTable = () => {
@@ -681,6 +731,7 @@
 	bind:this={wrapperEl}
 	ontiptap:edit-chart={handleEditChartEvent}
 	ontiptap:edit-slider={handleEditSliderEvent}
+	ontiptap:edit-widget={handleEditWidgetEvent}
 	class="tiptap-editor relative flex min-h-[520px] flex-col rounded-2xl border-2 border-slate-200 bg-white shadow-sm transition focus-within:border-blue-600 selection:bg-blue-100"
 >
 	{#if editor}
@@ -833,6 +884,7 @@
 				<button type="button" title="영상 / 지도 임베드" onclick={() => (activeBlockModal = 'embed')} class="tool-btn"><Icon icon="ph:video-bold" /></button>
 				<button type="button" title="차트 삽입" onclick={openNewChartModal} class="tool-btn"><Icon icon="ph:chart-bar-bold" /></button>
 				<button type="button" title="이미지 슬라이더 삽입" onclick={openNewSliderModal} class="tool-btn {isSliderActive ? 'active' : ''}"><Icon icon="ph:slideshow-bold" /></button>
+				<button type="button" title="동적 위젯 삽입" onclick={openNewWidgetModal} class="tool-btn text-blue-700 hover:bg-blue-50"><Icon icon="ph:puzzle-piece-bold" /></button>
 				<button type="button" title="구분선" onclick={() => editor.chain().focus().setHorizontalRule().run()} class="tool-btn"><Icon icon="ph:minus-bold" /></button>
 			</div>
 
@@ -1009,6 +1061,14 @@
 	bind:open={showPersonalPicker}
 	multiple={true}
 	onSelect={handleEditorUpload}
+/>
+
+<WidgetInsertModal
+	bind:open={showWidgetModal}
+	initialWidget={widgetInitialId}
+	initialAttrs={widgetInitialAttrs}
+	isEditing={typeof editingWidgetPos === 'number'}
+	onSubmit={handleSaveWidget}
 />
 
 {#if showUploadModal}
