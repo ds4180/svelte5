@@ -85,25 +85,31 @@
 						class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold sm:col-span-2"
 					>
 						<option value="text">텍스트</option>
+						<option value="textarea">장문(Textarea)</option>
 						<option value="number">숫자</option>
 						<option value="date">날짜</option>
 						<option value="select">선택(Select)</option>
+						<option value="checkbox">체크박스</option>
 					</select>
 					{#if field.type === 'select'}
 						<input
 							type="text"
 							bind:value={field.options_text}
 							placeholder="옵션 (쉼표 구분)"
-							class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs sm:col-span-4"
+							class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs sm:col-span-3"
 						/>
 					{:else}
 						<input
 							type="text"
 							bind:value={field.placeholder}
 							placeholder="안내 문구(placeholder)"
-							class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs sm:col-span-4"
+							class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs sm:col-span-3"
 						/>
 					{/if}
+					<label class="flex cursor-pointer items-center justify-center gap-1 text-[11px] font-bold text-slate-600 sm:col-span-1">
+						<input type="checkbox" bind:checked={field.required} class="h-3.5 w-3.5 rounded" />
+						<span>필수</span>
+					</label>
 					<button
 						type="button"
 						onclick={() => onRemoveField(idx)}
