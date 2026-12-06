@@ -270,13 +270,15 @@
 											<label class="text-[9px] font-black uppercase opacity-40">Key (DB)</label>
 											<input type="text" bind:value={fdef.key} placeholder="예: category" class="h-10 w-full border border-black px-3 font-mono font-bold text-xs focus:outline-none focus:ring-2 focus:ring-blue-200" />
 										</div>
-										<div class="w-32 space-y-2">
+										<div class="w-36 space-y-2">
 											<label class="text-[9px] font-black uppercase opacity-40">Type</label>
 											<select bind:value={fdef.type} class="h-10 w-full border border-black px-2 text-xs font-black focus:outline-none">
 												<option value="text">Text</option>
+												<option value="textarea">Textarea</option>
 												<option value="number">Number</option>
 												<option value="date">Date</option>
 												<option value="select">Select (Dropdown)</option>
+												<option value="checkbox">Checkbox</option>
 											</select>
 										</div>
 
@@ -286,6 +288,11 @@
 												<input type="text" bind:value={fdef.options_text} placeholder="예: 공지, 일반, 이벤트" class="h-10 w-full border-2 border-blue-600 px-3 font-bold text-sm focus:outline-none focus:ring-2 focus:ring-blue-200" />
 											</div>
 										{/if}
+
+										<label class="flex h-10 cursor-pointer items-center gap-1.5 border border-black bg-white px-2.5 text-[11px] font-black">
+											<input type="checkbox" bind:checked={fdef.required} class="h-4 w-4" />
+											<span>필수</span>
+										</label>
 
 										<button 
 											type="button" 

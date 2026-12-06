@@ -374,6 +374,59 @@
 		}
 	}
 
+	const SYSTEM_META_KEYS = new Set([
+		'is_pinned',
+		'pin_until',
+		'title_bold',
+		'is_secret',
+		'category',
+		'publish_at',
+		'expire_at',
+		'effective_date',
+		'allow_comment',
+		'require_read_receipt',
+		'hide_author',
+		'push_on_create',
+		'cta_label',
+		'cta_url',
+		'card_tone',
+		'allow_groups',
+		'deny_groups',
+		'attachments'
+	]);
+
+	/** 상세 화면에 표시할 사용자 정의 커스텀 필드 목록 (시스템 메타 키 제외 + 한글 라벨 매핑) */
+	let visibleCustomFields = $derived.by(() => {
+		const extra = post?.extra_data;
+		if (!extra || typeof extra !== 'object') return [];
+		const defs = Array.isArray(board?.fields_def) ? board.fields_def : [];
+		const defMap = new Map(defs.map((/** @type {any} */ f) => [f.key, f]));
+		/** @type {Array<{ key: string; label: string; value: string }>} */
+		const rows = [];
+		const seen = new Set();
+
+		// 1. fields_def 정의 순서 우선 표시
+		for (const f of defs) {
+			if (!f?.key || SYSTEM_META_KEYS.has(f.key)) continue;
+			const rawVal = extra[f.key];
+			if (rawVal === undefined || rawVal === null || rawVal === '') continue;
+			seen.add(f.key);
+			const formatted =
+				typeof rawVal === 'boolean' ? (rawVal ? '예' : '아니오') : String(rawVal);
+			rows.push({ key: f.key, label: f.label || f.key, value: formatted });
+		}
+		// 2. 정의 외 추가 커스텀 키 (시스템 메타 제외)
+		for (const [key, rawVal] of Object.entries(extra)) {
+			if (seen.has(key) || SYSTEM_META_KEYS.has(key)) continue;
+			if (rawVal === undefined || rawVal === null || rawVal === '') continue;
+			const def = defMap.get(key);
+			const formatted =
+				typeof rawVal === 'boolean' ? (rawVal ? '예' : '아니오') : String(rawVal);
+			rows.push({ key, label: def?.label || key, value: formatted });
+		}
+		return rows;
+	});
+
 	// --- [액션 핸들러] ---
 	async function handleSave() {
 		if (isLoading) return;
@@ -382,6 +435,21 @@
 		if (!validation.ok) {
 			toast.warning(validation.message);
 			return;
+		}
+
+		// 동적 커스텀 필드 필수(required) 검증
+		const defs = Array.isArray(board?.fields_def) ? board.fields_def : [];
+		for (const field of defs) {
+			if (!field?.required || !field?.key) continue;
+			const val = editForm.extra_data?.[field.key];
+			const missing =
+				field.type === 'checkbox'
+					? val !== true
+					: val === undefined || val === null || String(val).trim() === '';
+			if (missing) {
+				toast.warning(`'${field.label || field.key}' 항목은 필수 입력입니다.`);
+				return;
+			}
 		}
 
 		try {
@@ -928,18 +996,18 @@
 									</div>
 								{/if}
 
-								<!-- 🗂 extra_data 필드 표시 -->
-								{#if post.extra_data && Object.keys(post.extra_data).length > 0}
+								<!-- 🗂 사용자 정의 커스텀 필드 표시 (시스템 메타 키 제외 + 한글 라벨 매핑) -->
+								{#if visibleCustomFields.length > 0}
 									<section class="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-5">
 										<h3 class="mb-3 flex items-center gap-1.5 text-xs font-black text-slate-700">
 											<Icon icon="ph:list-dashes-bold" class="h-4 w-4 text-blue-600" />
 											<span>추가 정보</span>
 										</h3>
 										<dl class="grid grid-cols-1 gap-3 md:grid-cols-2">
-											{#each Object.entries(post.extra_data) as [key, val]}
+											{#each visibleCustomFields as item (item.key)}
 												<div class="rounded-xl border border-slate-200 bg-white p-3.5">
-													<dt class="mb-0.5 text-[11px] font-bold text-slate-400">{key}</dt>
-													<dd class="text-sm font-bold text-slate-800">{val}</dd>
+													<dt class="mb-0.5 text-[11px] font-bold text-slate-400">{item.label}</dt>
+													<dd class="whitespace-pre-wrap text-sm font-bold text-slate-800">{item.value}</dd>
 												</div>
 											{/each}
 										</dl>
@@ -1120,10 +1188,13 @@
 										<div
 											class="grid grid-cols-1 gap-5 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 md:grid-cols-2"
 										>
-											{#each board.fields_def as field}
-												<div>
+											{#each board.fields_def as field (field.key)}
+												<div class={field.type === 'textarea' ? 'md:col-span-2' : ''}>
 													<label class="mb-1.5 block text-xs font-bold text-slate-700">
 														{field.label}
+														{#if field.required}
+															<span class="text-rose-500">*</span>
+														{/if}
 													</label>
 													{#if field.type === 'number'}
 														<input
@@ -1137,6 +1208,22 @@
 															bind:value={editForm.extra_data[field.key]}
 															class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold transition focus:border-blue-600 focus:outline-none"
 														/>
+													{:else if field.type === 'textarea'}
+														<textarea
+															rows="3"
+															bind:value={editForm.extra_data[field.key]}
+															placeholder={field.placeholder || ''}
+															class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold transition focus:border-blue-600 focus:outline-none"
+														></textarea>
+													{:else if field.type === 'checkbox'}
+														<label class="flex cursor-pointer items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700">
+															<input
+																type="checkbox"
+																bind:checked={editForm.extra_data[field.key]}
+																class="h-4 w-4 rounded"
+															/>
+															<span>{field.placeholder || '예 (확인/동의)'}</span>
+														</label>
 													{:else if field.type === 'select'}
 														<select
 															bind:value={editForm.extra_data[field.key]}
@@ -1145,7 +1232,7 @@
 															<option value="">-- 선택하세요 --</option>
 															{#each String(field.options_text || '')
 																.split(',')
-																.map((s) => s.trim()) as opt}
+																.map((s) => s.trim()) as opt (opt)}
 																{#if opt}
 																	<option value={opt}>{opt}</option>
 																{/if}
