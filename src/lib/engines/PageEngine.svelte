@@ -25,7 +25,7 @@
 	const PUBLIC_SERVER_URL = env.PUBLIC_SERVER_URL || '';
 	const auth = getAuthContext();
 
-	let { data = {} }: { data?: { page?: PageItem | null } } = $props();
+	let { data = {} }: { data?: { page?: PageItem | null; canEditPage?: boolean } } = $props();
 
 	// 상태 관리
 	let page = $state<PageItem | null>(data.page || null);
@@ -33,6 +33,7 @@
 	let editPreview = $state(false);
 	let isLoading = $state(false);
 	let duplicating = $state(false);
+	let showAdminMenu = $state(false);
 
 	// 목차(TOC) 상태
 	interface TocEntry {
@@ -97,14 +98,14 @@
 		redirect_url: ''
 	});
 
-	// 권한 체크 (4단계 권한 판별 SSOT 사용)
+	// 권한 체크 (SSR AppRegistry '/v1/admin/page' 권한 판별 SSOT 사용 — min_rank=0 일반 열람자에게 절대 노출 금지)
 	let isAdmin = $derived(
-		auth.canAccess({
-			action: 'write',
-			minWriteRank: page?.min_write_rank ?? page?.min_rank ?? 4,
-			allowGroups: page?.allow_groups,
-			denyGroups: page?.deny_groups
-		})
+		typeof data?.canEditPage === 'boolean'
+			? Boolean(auth.isRoot || data.canEditPage)
+			: Boolean(
+					auth.isRoot ||
+						(auth.user && Number((auth.user as any).rank_level ?? auth.user.rank ?? 0) >= 4)
+				)
 	);
 
 	const draftKey = $derived(`page:${editForm.slug || page?.slug || 'new'}`);
@@ -311,70 +312,6 @@
 	class="page-engine min-h-screen text-slate-900 selection:bg-blue-100 transition-colors duration-300 {mode !== 'view' ? 'bg-slate-50' : ''}"
 	style:background-color={mode === 'view' ? (page?.config?.bgColor || 'white') : undefined}
 >
-	<!-- 🛰️ Floating Control Bar (Admin Only) -->
-	{#if isAdmin}
-		<div class="fixed top-24 right-6 z-50 flex flex-col gap-2.5 print:hidden">
-			<button
-				type="button"
-				onclick={toggleEdit}
-				class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-slate-400 hover:text-slate-900"
-				title={mode === 'view' ? '편집하기' : '편집 취소'}
-			>
-				<Icon icon={mode === 'view' ? 'ph:pencil-line-bold' : 'ph:x-bold'} class="h-5 w-5" />
-			</button>
-			{#if mode === 'view' && page?.id}
-				<button
-					type="button"
-					onclick={openRevisionsModal}
-					class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-indigo-400 hover:text-indigo-700"
-					title="수정 이력 · 1클릭 롤백"
-				>
-					<Icon icon="ph:clock-counter-clockwise-bold" class="h-5 w-5" />
-				</button>
-				<button
-					type="button"
-					onclick={openViewersModal}
-					class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-blue-400 hover:text-blue-700"
-					title="열람자 현황판"
-				>
-					<Icon icon="ph:users-three-bold" class="h-5 w-5" />
-				</button>
-				<button
-					type="button"
-					onclick={() => (showPageQrModal = true)}
-					class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-emerald-400 hover:text-emerald-700"
-					title="페이지 공유 QR 코드"
-				>
-					<Icon icon="ph:qr-code-bold" class="h-5 w-5" />
-				</button>
-				<button
-					type="button"
-					disabled={duplicating}
-					onclick={handleDuplicatePage}
-					class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-50"
-					title="이 페이지 복제 (DRAFT)"
-				>
-					<Icon icon="ph:copy-bold" class="h-5 w-5" />
-				</button>
-			{/if}
-			{#if mode === 'edit' || mode === 'create'}
-				<button
-					type="button"
-					onclick={handleSave}
-					disabled={isLoading}
-					title="저장하기"
-					class="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-md transition hover:bg-blue-700 disabled:opacity-50"
-				>
-					{#if isLoading}
-						<span class="loading loading-spinner loading-xs"></span>
-					{:else}
-						<Icon icon="ph:floppy-disk-back-bold" class="h-5 w-5" />
-					{/if}
-				</button>
-			{/if}
-		</div>
-	{/if}
-
 	<main class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 pb-28">
 		{#if mode === 'view'}
 			<!-- 📄 PAGE VIEW (Body-Focused) -->
@@ -393,7 +330,7 @@
 									<span class="flex items-center gap-1"><Icon icon="ph:calendar-bold" /> {formatDate(page.published_at)}</span>
 									<span class="flex items-center gap-1"><Icon icon="ph:eye-bold" /> {page.view_count || 0} views</span>
 								</div>
-								<div class="flex items-center gap-2 print:hidden">
+								<div class="flex flex-wrap items-center gap-2 print:hidden">
 									<button
 										type="button"
 										onclick={() => (showPageQrModal = true)}
@@ -402,6 +339,92 @@
 										<Icon icon="ph:qr-code-bold" class="h-4 w-4" /> QR
 									</button>
 									<PrintAssist title={page.title} subtitle={`/v1/custom/page/${page.slug}`} />
+									{#if isAdmin}
+										<div class="relative">
+											<button
+												type="button"
+												onclick={() => (showAdminMenu = !showAdminMenu)}
+												class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-black text-white shadow-xs transition hover:bg-blue-600"
+												aria-expanded={showAdminMenu}
+												aria-haspopup="menu"
+											>
+												<Icon icon="ph:gear-six-bold" class="h-4 w-4" />
+												<span>관리</span>
+												<Icon icon={showAdminMenu ? 'ph:caret-up-bold' : 'ph:caret-down-bold'} class="h-3.5 w-3.5" />
+											</button>
+											{#if showAdminMenu}
+												<!-- svelte-ignore a11y_click_events_have_key_events -->
+												<!-- svelte-ignore a11y_no_static_element_interactions -->
+												<div class="fixed inset-0 z-40" onclick={() => (showAdminMenu = false)}></div>
+												<div
+													role="menu"
+													class="absolute right-0 z-50 mt-2 w-48 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-1.5 shadow-xl"
+												>
+													<button
+														type="button"
+														role="menuitem"
+														onclick={() => {
+															showAdminMenu = false;
+															toggleEdit();
+														}}
+														class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-black text-slate-800 hover:bg-blue-50 hover:text-blue-700"
+													>
+														<Icon icon="ph:pencil-line-bold" class="h-4 w-4 text-blue-600" />
+														<span>페이지 편집</span>
+													</button>
+													{#if page?.id}
+														<button
+															type="button"
+															role="menuitem"
+															onclick={() => {
+																showAdminMenu = false;
+																openRevisionsModal();
+															}}
+															class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
+														>
+															<Icon icon="ph:clock-counter-clockwise-bold" class="h-4 w-4 text-indigo-600" />
+															<span>수정 이력 · 롤백</span>
+														</button>
+														<button
+															type="button"
+															role="menuitem"
+															onclick={() => {
+																showAdminMenu = false;
+																openViewersModal();
+															}}
+															class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+														>
+															<Icon icon="ph:users-three-bold" class="h-4 w-4 text-blue-600" />
+															<span>열람자 현황</span>
+														</button>
+														<button
+															type="button"
+															role="menuitem"
+															disabled={duplicating}
+															onclick={() => {
+																showAdminMenu = false;
+																handleDuplicatePage();
+															}}
+															class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50"
+														>
+															<Icon icon="ph:copy-bold" class="h-4 w-4 text-emerald-600" />
+															<span>페이지 복제 (DRAFT)</span>
+														</button>
+													{/if}
+													<div class="my-1 border-t border-slate-100"></div>
+													<a
+														href="/v1/admin/page"
+														role="menuitem"
+														onclick={() => (showAdminMenu = false)}
+														class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-600 hover:bg-slate-100"
+													>
+														<Icon icon="ph:list-bold" class="h-4 w-4 text-slate-400" />
+														<span>페이지 관리자 목록</span>
+													</a>
+												</div>
+											{/if}
+										</div>
+									{/if}
 								</div>
 							</div>
 						</div>

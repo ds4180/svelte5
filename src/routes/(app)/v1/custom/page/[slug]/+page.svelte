@@ -13,4 +13,4 @@
 	<title>{pageData?.title ? `${pageData.title} | Jeju.live` : '페이지 뷰어'}</title>
 </svelte:head>
 
-<PageEngine data={{ page: pageData }} />
+<PageEngine data={{ page: pageData, canEditPage: data.canEditPage }} />
