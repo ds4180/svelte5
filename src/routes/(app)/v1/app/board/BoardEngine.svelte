@@ -15,6 +15,7 @@
 	import ServiceBundleRenderer from '$lib/components/ServiceBundleRenderer.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
+	import PrintAssist from '$lib/components/PrintAssist.svelte';
 	import { clearTiptapDraft } from '$lib/utils/tiptapDraft';
 	import SafeHtml from '$lib/components/SafeHtml.svelte';
 	import ServiceLockNotice from '$lib/components/ServiceLockNotice.svelte';
@@ -336,7 +337,8 @@
 				size: pageSize,
 				keyword: keyword,
 				sort: sort,
-				category: selectedCategory === '전체' ? '' : selectedCategory
+				category: selectedCategory === '전체' ? '' : selectedCategory,
+				status_filter: statusFilter === 'all' ? '' : statusFilter
 			});
 
 			if (data?.app_info) {
@@ -415,7 +417,8 @@
 		}
 	}
 
-	// --- [관리자 일괄 작업 상태] ---
+	// --- [관리자 일괄 작업 & 상태 필터] ---
+	let statusFilter = $state('all');
 	let bulkMode = $state(false);
 	/** @type {number[]} */
 	let selectedPostIds = $state([]);
@@ -622,6 +625,12 @@
 								</button>
 							{/if}
 						{:else}
+							{#if mode === 'view' && post}
+								<PrintAssist
+									title={post.title || '게시글 인쇄'}
+									subtitle={`${board?.name || boardSlug} · #${post.board_seq ?? post.id}`}
+								/>
+							{/if}
 							<a
 								href="/v1/app/board/{boardSlug}"
 								class="inline-flex h-10 items-center justify-center rounded-xl border-2 border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
@@ -644,24 +653,49 @@
 			<main class="animate-fade-in">
 				{#if mode === 'list'}
 					<div class="flex flex-col gap-4">
-						<!-- 카테고리 필터 바 -->
-						<div class="flex flex-wrap items-center gap-1.5">
-							{#each ['전체', ...boardCategories] as cat}
-								<button
-									type="button"
-									onclick={() => {
-										selectedCategory = cat;
-										currentPage = 1;
-										loadData(true);
-									}}
-									class="rounded-xl px-3 py-1.5 text-xs font-black transition {selectedCategory ===
-									cat
-										? 'bg-slate-900 text-white shadow-xs'
-										: 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'}"
-								>
-									{cat}
-								</button>
-							{/each}
+						<!-- 카테고리 & 관리자 상태 필터 바 -->
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<div class="flex flex-wrap items-center gap-1.5">
+								{#each ['전체', ...boardCategories] as cat}
+									<button
+										type="button"
+										onclick={() => {
+											selectedCategory = cat;
+											currentPage = 1;
+											loadData(true);
+										}}
+										class="rounded-xl px-3 py-1.5 text-xs font-black transition {selectedCategory ===
+										cat
+											? 'bg-slate-900 text-white shadow-xs'
+											: 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'}"
+									>
+										{cat}
+									</button>
+								{/each}
+							</div>
+							{#if isBoardAdmin}
+								<div class="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+									{#each [
+										{ key: 'all', label: '전체 상태' },
+										{ key: 'draft', label: '임시저장(DRAFT)' },
+										{ key: 'scheduled', label: '예약글' }
+									] as st (st.key)}
+										<button
+											type="button"
+											onclick={() => {
+												statusFilter = st.key;
+												currentPage = 1;
+												loadData(true);
+											}}
+											class="rounded-lg px-2.5 py-1 text-[11px] font-black transition {statusFilter === st.key
+												? 'bg-indigo-600 text-white shadow-xs'
+												: 'text-slate-600 hover:bg-white'}"
+										>
+											{st.label}
+										</button>
+									{/each}
+								</div>
+							{/if}
 						</div>
 
 						<SearchFilterBar bind:keyword bind:sort bind:pageSize {total} onSearch={handleSearch} />

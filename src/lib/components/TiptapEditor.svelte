@@ -6,11 +6,10 @@
 	import { onMount, onDestroy, tick } from 'svelte';
 	import { browser } from '$app/environment';
 	import { beforeNavigate } from '$app/navigation';
-	import { Editor, Extension } from '@tiptap/core';
+	import { Editor } from '@tiptap/core';
 	import StarterKit from '@tiptap/starter-kit';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import TextAlign from '@tiptap/extension-text-align';
-	import Image from '@tiptap/extension-image';
 	import Highlight from '@tiptap/extension-highlight';
 	import { TextStyle } from '@tiptap/extension-text-style';
 	import Underline from '@tiptap/extension-underline';
@@ -18,6 +17,9 @@
 	import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table';
 	import TaskList from '@tiptap/extension-task-list';
 	import TaskItem from '@tiptap/extension-task-item';
+	import { FontSize, Color, ResponsiveImage } from '$lib/components/tiptap/textExtensions';
+	import TiptapToolbar from '$lib/components/tiptap/TiptapToolbar.svelte';
+	import TiptapBlockModals, { type BlockModalType } from '$lib/components/tiptap/TiptapBlockModals.svelte';
 	import {
 		ChartNode,
 		CalloutNode,
@@ -47,73 +49,6 @@
 	const PUBLIC_SERVER_URL = env.PUBLIC_SERVER_URL || '';
 	const auth = getAuthContext();
 
-	// 🎨 Custom Font Size Extension
-	const FontSize = Extension.create({
-		name: 'fontSize',
-		addOptions() { return { types: ['textStyle'] }; },
-		addGlobalAttributes() {
-			return [{
-				types: this.options.types,
-				attributes: {
-					fontSize: {
-						default: null,
-						parseHTML: (el: HTMLElement) => el.style.fontSize.replace(/['"]+/g, ''),
-						renderHTML: (attr: Record<string, any>) => attr.fontSize ? { style: `font-size: ${attr.fontSize}` } : {}
-					}
-				}
-			}];
-		},
-		addCommands() {
-			return {
-				setFontSize: (size: string) => ({ chain }: { chain: any }) => chain().setMark('textStyle', { fontSize: size }).run(),
-				unsetFontSize: () => ({ chain }: { chain: any }) => chain().setMark('textStyle', { fontSize: null }).removeEmptyTextStyle().run(),
-			} as any;
-		}
-	});
-
-	// 🖍️ Custom Color Extension
-	const Color = Extension.create({
-		name: 'color',
-		addOptions() { return { types: ['textStyle'] }; },
-		addGlobalAttributes() {
-			return [{
-				types: this.options.types,
-				attributes: {
-					color: {
-						default: null,
-						parseHTML: (el: HTMLElement) => el.style.color.replace(/['"]+/g, ''),
-						renderHTML: (attr: Record<string, any>) => attr.color ? { style: `color: ${attr.color}` } : {}
-					}
-				}
-			}];
-		},
-		addCommands() {
-			return {
-				setColor: (color: string) => ({ chain }: { chain: any }) => chain().setMark('textStyle', { color }).run(),
-				unsetColor: () => ({ chain }: { chain: any }) => chain().setMark('textStyle', { color: null }).removeEmptyTextStyle().run(),
-			} as any;
-		}
-	});
-
-	// 🖼️ 반응형 인라인·크기·정렬 지원 이미지 확장 (데스크탑/모바일 자동 대응)
-	const ResponsiveImage = Image.extend({
-		addAttributes() {
-			return {
-				...this.parent?.(),
-				width: {
-					default: null,
-					parseHTML: (el) => el.getAttribute('data-width') || null,
-					renderHTML: (attrs) => (attrs.width ? { 'data-width': attrs.width } : {})
-				},
-				align: {
-					default: 'inline',
-					parseHTML: (el) => el.getAttribute('data-align') || 'inline',
-					renderHTML: (attrs) => (attrs.align ? { 'data-align': attrs.align } : {})
-				}
-			};
-		}
-	});
-
 	let {
 		content = $bindable(''),
 		content_json = $bindable<Record<string, any> | null>(null),
@@ -134,7 +69,6 @@
 
 	let element = $state<HTMLDivElement | null>(null);
 	let wrapperEl = $state<HTMLDivElement | null>(null);
-	let quickImageInput = $state<HTMLInputElement | null>(null);
 	// 🛡️ [Svelte 5] 복잡한 외부 인스턴스는 $state.raw를 사용하여 Proxy 오버헤드와 충돌을 방지합니다.
 	let editor = $state.raw<Editor | null>(null);
 	let isMounted = $state(false);
@@ -155,7 +89,7 @@
 	let widgetInitialAttrs = $state<Record<string, any> | null>(null);
 	let showUploadModal = $state(false);
 	let showPersonalPicker = $state(false);
-	let activeBlockModal = $state<'chart' | 'action' | 'embed' | 'qr' | null>(null);
+	let activeBlockModal = $state<BlockModalType>(null);
 	let editingChartPos = $state<number | null>(null);
 	let isDirectUploading = $state(false);
 	let showHtmlSource = $state(false);
@@ -828,7 +762,6 @@
 			toast.error('파일 업로드 실패: ' + formatApiError(err));
 		} finally {
 			isDirectUploading = false;
-			if (quickImageInput) quickImageInput.value = '';
 		}
 	}
 
@@ -855,270 +788,39 @@
 	class="tiptap-editor relative flex min-h-[520px] flex-col rounded-2xl border-2 border-slate-200 bg-white shadow-sm transition focus-within:border-blue-600 selection:bg-blue-100"
 >
 	{#if editor}
-		<div class="sticky top-0 z-20 rounded-t-2xl border-b border-slate-200 bg-slate-50/95 backdrop-blur-sm">
-			<div class="toolbar flex flex-wrap items-center gap-x-1 gap-y-1.5 px-2.5 py-2 sm:px-3">
-			<!-- 1. Typography -->
-			<div class="flex items-center gap-1">
-				<select
-					aria-label="글자 크기"
-					onchange={(e) => setFontSize(e.currentTarget.value)}
-					class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-				>
-					<option value="">크기</option>
-					{#each ['12px', '14px', '16px', '18px', '20px', '24px', '32px', '48px'] as size}
-						<option value={size}>{size.replace('px', '')}px</option>
-					{/each}
-				</select>
-				<button type="button" title="제목 1" onclick={() => toggleHeading(1)} class="tool-btn text-xs {editor.isActive('heading', { level: 1 }) ? 'active' : ''}">H1</button>
-				<button type="button" title="제목 2" onclick={() => toggleHeading(2)} class="tool-btn text-xs {editor.isActive('heading', { level: 2 }) ? 'active' : ''}">H2</button>
-				<button type="button" title="제목 3" onclick={() => toggleHeading(3)} class="tool-btn text-xs {editor.isActive('heading', { level: 3 }) ? 'active' : ''}">H3</button>
-			</div>
-
-			<div class="mx-1 h-5 w-px bg-slate-200"></div>
-
-			<!-- 2. Core Formatting -->
-			<div class="flex items-center gap-0.5">
-				<button type="button" title="굵게" onclick={toggleBold} class="tool-btn {editor.isActive('bold') ? 'active' : ''}"><Icon icon="ph:text-b-bold" /></button>
-				<button type="button" title="기울임" onclick={toggleItalic} class="tool-btn {editor.isActive('italic') ? 'active' : ''}"><Icon icon="ph:text-italic-bold" /></button>
-				<button type="button" title="밑줄" onclick={toggleUnderline} class="tool-btn {editor.isActive('underline') ? 'active' : ''}"><Icon icon="ph:text-underline-bold" /></button>
-				<button type="button" title="취소선" onclick={toggleStrike} class="tool-btn {editor.isActive('strike') ? 'active' : ''}"><Icon icon="ph:text-strikethrough-bold" /></button>
-			</div>
-
-			<div class="mx-1 h-5 w-px bg-slate-200"></div>
-
-			<!-- 3. Colors -->
-			<div class="flex items-center gap-1.5 px-1">
-				{#each [
-					{ color: '#0f172a', label: '검정' },
-					{ color: '#dc2626', label: '빨강' },
-					{ color: '#2563eb', label: '파랑' },
-					{ color: '#16a34a', label: '초록' },
-					{ color: '#d97706', label: '주황' },
-					{ color: '#9333ea', label: '보라' }
-				] as item}
-					<button
-						type="button"
-						title="글자색: {item.label}"
-						onclick={() => setColor(item.color)}
-						class="h-4.5 w-4.5 rounded-full ring-1 ring-slate-300 transition-transform hover:scale-115"
-						style="background-color: {item.color}"
-					></button>
-				{/each}
-			</div>
-
-			<div class="mx-1 h-5 w-px bg-slate-200"></div>
-
-			<!-- 4. Highlights -->
-			<div class="flex items-center gap-1 px-0.5">
-				{#each [
-					{ color: '#fef08a', label: '노랑 형광펜' },
-					{ color: '#bbf7d0', label: '초록 형광펜' },
-					{ color: '#bfdbfe', label: '파랑 형광펜' },
-					{ color: '#fecaca', label: '분홍 형광펜' }
-				] as item}
-					<button
-						type="button"
-						title={item.label}
-						onclick={() => toggleHighlight(item.color)}
-						class="h-5 w-5 rounded-md ring-1 ring-slate-200 transition-transform hover:scale-105"
-						style="background-color: {item.color}"
-					></button>
-				{/each}
-				<button type="button" onclick={clearFormat} class="tool-btn ml-0.5 text-slate-500" title="서식 지우기">
-					<Icon icon="ph:eraser-bold" />
-				</button>
-			</div>
-
-			<div class="mx-1 h-5 w-px bg-slate-200"></div>
-
-			<!-- 5. Alignment -->
-			<div class="flex items-center gap-0.5">
-				<button type="button" title="왼쪽 정렬" onclick={() => setTextAlign('left')} class="tool-btn {editor.isActive({ textAlign: 'left' }) ? 'active' : ''}"><Icon icon="ph:text-align-left-bold" /></button>
-				<button type="button" title="가운데 정렬" onclick={() => setTextAlign('center')} class="tool-btn {editor.isActive({ textAlign: 'center' }) ? 'active' : ''}"><Icon icon="ph:text-align-center-bold" /></button>
-				<button type="button" title="오른쪽 정렬" onclick={() => setTextAlign('right')} class="tool-btn {editor.isActive({ textAlign: 'right' }) ? 'active' : ''}"><Icon icon="ph:text-align-right-bold" /></button>
-				<button type="button" title="양쪽 정렬" onclick={() => setTextAlign('justify')} class="tool-btn {editor.isActive({ textAlign: 'justify' }) ? 'active' : ''}"><Icon icon="ph:text-align-justify-bold" /></button>
-			</div>
-
-			<div class="mx-1 h-5 w-px bg-slate-200"></div>
-
-			<!-- 6. Lists & Blocks -->
-			<div class="flex items-center gap-0.5">
-				<button type="button" title="글머리 기호 목록" onclick={toggleBulletList} class="tool-btn {editor.isActive('bulletList') ? 'active' : ''}"><Icon icon="ph:list-bullets-bold" /></button>
-				<button type="button" title="번호 매기기 목록" onclick={toggleOrderedList} class="tool-btn {editor.isActive('orderedList') ? 'active' : ''}"><Icon icon="ph:list-numbers-bold" /></button>
-				<button type="button" title="체크리스트 (할 일)" onclick={toggleTaskList} class="tool-btn {editor.isActive('taskList') ? 'active' : ''}"><Icon icon="ph:check-square-bold" /></button>
-				<button type="button" title="인용구" onclick={toggleBlockquote} class="tool-btn {editor.isActive('blockquote') ? 'active' : ''}"><Icon icon="ph:quotes-bold" /></button>
-				<button type="button" title="코드 블록" onclick={toggleCodeBlock} class="tool-btn {editor.isActive('codeBlock') ? 'active' : ''}"><Icon icon="ph:terminal-window-bold" /></button>
-			</div>
-
-			<div class="mx-1 h-5 w-px bg-slate-200"></div>
-
-			<!-- 7. Media & Table -->
-			<div class="flex flex-wrap items-center gap-0.5">
-				<button type="button" title="링크 삽입" onclick={addLink} class="tool-btn {editor.isActive('link') ? 'active' : ''}"><Icon icon="ph:link-bold" /></button>
-				<button type="button" title="이미지 URL 삽입" onclick={addImage} class="tool-btn"><Icon icon="ph:image-square-bold" /></button>
-				{#if enableUpload}
-					<button
-						type="button"
-						title="이미지 바로 업로드 (드래그·Ctrl+V 지원)"
-						onclick={() => quickImageInput?.click()}
-						disabled={isDirectUploading}
-						class="tool-btn"
-					>
-						{#if isDirectUploading}
-							<span class="loading loading-spinner loading-xs"></span>
-						{:else}
-							<Icon icon="ph:images-bold" />
-						{/if}
-					</button>
-					<button
-						type="button"
-						title="파일 / 이미지 업로더 (모달)"
-						onclick={() => (showUploadModal = true)}
-						class="tool-btn {showUploadModal ? 'active' : ''}"
-					>
-						<Icon icon="ph:upload-simple-bold" />
-					</button>
-					{#if auth.user?.id}
-						<button
-							type="button"
-							title="내 파일함(/USERS)에서 선택"
-							onclick={() => (showPersonalPicker = true)}
-							class="tool-btn {showPersonalPicker ? 'active' : ''}"
-						>
-							<Icon icon="ph:folder-user-bold" />
-						</button>
-					{/if}
-					<input
-						type="file"
-						accept="image/*"
-						multiple
-						bind:this={quickImageInput}
-						onchange={(e) => uploadAndInsertDirect(e.currentTarget.files)}
-						class="hidden"
-					/>
-				{/if}
-				<button type="button" title="표 삽입 (3×3)" onclick={insertTable} class="tool-btn {isTableActive ? 'active' : ''}"><Icon icon="ph:table-bold" /></button>
-				<button type="button" title="콜아웃 박스" onclick={() => insertCallout('info')} class="tool-btn {isCalloutActive ? 'active' : ''}"><Icon icon="ph:megaphone-bold" /></button>
-				<button type="button" title="접기 / 펼치기" onclick={insertDetails} class="tool-btn"><Icon icon="ph:caret-circle-down-bold" /></button>
-				<button type="button" title="바로가기 버튼 카드" onclick={() => (activeBlockModal = 'action')} class="tool-btn"><Icon icon="ph:cursor-click-bold" /></button>
-				<button type="button" title="영상 / 지도 임베드" onclick={() => (activeBlockModal = 'embed')} class="tool-btn"><Icon icon="ph:video-bold" /></button>
-				<button type="button" title="차트 삽입" onclick={openNewChartModal} class="tool-btn"><Icon icon="ph:chart-bar-bold" /></button>
-				<button type="button" title="이미지 슬라이더 삽입" onclick={openNewSliderModal} class="tool-btn {isSliderActive ? 'active' : ''}"><Icon icon="ph:slideshow-bold" /></button>
-				<button type="button" title="QR 코드 카드 삽입" onclick={() => (activeBlockModal = 'qr')} class="tool-btn text-emerald-700 hover:bg-emerald-50"><Icon icon="ph:qr-code-bold" /></button>
-				<button type="button" title="동적 위젯 삽입" onclick={openNewWidgetModal} class="tool-btn text-blue-700 hover:bg-blue-50"><Icon icon="ph:puzzle-piece-bold" /></button>
-				<button type="button" title="구분선" onclick={() => editor?.chain().focus().setHorizontalRule().run()} class="tool-btn"><Icon icon="ph:minus-bold" /></button>
-			</div>
-
-			<!-- 8. HTML 소스 / 복사 & History -->
-			<div class="flex items-center gap-0.5 sm:ml-auto">
-				<div class="mx-1 h-5 w-px bg-slate-200 sm:hidden"></div>
-				<button
-					type="button"
-					title="본문 HTML 복사"
-					aria-label="본문 HTML 복사"
-					onclick={copyHtmlSource}
-					class="tool-btn text-slate-600 hover:text-blue-700"
-				>
-					<Icon icon="ph:copy-bold" />
-				</button>
-				<button
-					type="button"
-					title="HTML 소스 보기 / 직접 편집"
-					aria-label="HTML 소스 보기 / 직접 편집"
-					onclick={toggleHtmlSource}
-					class="tool-btn {showHtmlSource ? 'active' : 'text-slate-600 hover:text-blue-700'}"
-				>
-					<Icon icon="ph:code-bold" />
-				</button>
-				<div class="mx-1 h-5 w-px bg-slate-200"></div>
-				<button type="button" title="실행 취소" aria-label="실행 취소" onclick={undo} class="tool-btn text-slate-400 hover:text-slate-700"><Icon icon="ph:arrow-counter-clockwise-bold" /></button>
-				<button type="button" title="다시 실행" aria-label="다시 실행" onclick={redo} class="tool-btn text-slate-400 hover:text-slate-700"><Icon icon="ph:arrow-clockwise-bold" /></button>
-			</div>
-			</div>
-
-			{#if isTableActive}
-				<div class="flex flex-wrap items-center gap-1 border-t border-blue-100 bg-blue-50/80 px-3 py-1.5 text-xs">
-					<span class="mr-1 inline-flex items-center gap-1 font-bold text-blue-700">
-						<Icon icon="ph:table-bold" class="h-3.5 w-3.5" />
-						표 편집
-					</span>
-					<button type="button" onclick={() => editor?.chain().focus().addRowBefore().run()} class="table-btn">위 행 추가</button>
-					<button type="button" onclick={() => editor?.chain().focus().addRowAfter().run()} class="table-btn">아래 행 추가</button>
-					<button type="button" onclick={() => editor?.chain().focus().deleteRow().run()} class="table-btn">행 삭제</button>
-					<div class="mx-1 h-4 w-px bg-blue-200"></div>
-					<button type="button" onclick={() => editor?.chain().focus().addColumnBefore().run()} class="table-btn">왼쪽 열 추가</button>
-					<button type="button" onclick={() => editor?.chain().focus().addColumnAfter().run()} class="table-btn">오른쪽 열 추가</button>
-					<button type="button" onclick={() => editor?.chain().focus().deleteColumn().run()} class="table-btn">열 삭제</button>
-					<div class="mx-1 h-4 w-px bg-blue-200"></div>
-					<button type="button" onclick={() => editor?.chain().focus().mergeCells().run()} class="table-btn">셀 병합</button>
-					<button type="button" onclick={() => editor?.chain().focus().splitCell().run()} class="table-btn">셀 분할</button>
-					<button type="button" onclick={() => editor?.chain().focus().toggleHeaderRow().run()} class="table-btn">헤더 행</button>
-					<button type="button" onclick={() => editor?.chain().focus().deleteTable().run()} class="table-btn text-rose-600 hover:bg-rose-100 hover:text-rose-700">표 삭제</button>
-				</div>
-			{/if}
-
-			{#if isCalloutActive}
-				<div class="flex flex-wrap items-center gap-1 border-t border-slate-200 bg-slate-100/90 px-3 py-1.5 text-xs">
-					<span class="mr-1 font-bold text-slate-700">콜아웃 스타일:</span>
-					<button type="button" onclick={() => insertCallout('info')} class="table-btn">안내(파랑)</button>
-					<button type="button" onclick={() => insertCallout('warning')} class="table-btn">주의(노랑)</button>
-					<button type="button" onclick={() => insertCallout('danger')} class="table-btn">위험(빨강)</button>
-					<button type="button" onclick={() => insertCallout('success')} class="table-btn">완료(초록)</button>
-					<button type="button" onclick={() => editor?.chain().focus().lift('callout').run()} class="table-btn text-rose-600">박스 해제</button>
-				</div>
-			{/if}
-
-			{#if isImageActive}
-				<div class="flex flex-wrap items-center gap-1 border-t border-emerald-200 bg-emerald-50/90 px-3 py-1.5 text-xs">
-					<span class="mr-1 font-bold text-emerald-800">이미지 크기:</span>
-					{#each [{ label: '25%', val: '25%' }, { label: '50%', val: '50%' }, { label: '75%', val: '75%' }, { label: '100%', val: '100%' }, { label: '자동', val: null }] as opt}
-						<button
-							type="button"
-							onclick={() => setImageWidth(opt.val)}
-							class="table-btn {activeImageWidth === opt.val ? 'bg-emerald-600! text-white! border-emerald-600!' : ''}"
-						>
-							{opt.label}
-						</button>
-					{/each}
-					<div class="mx-1 h-4 w-px bg-emerald-200"></div>
-					<span class="mr-1 font-bold text-emerald-800">배치:</span>
-					{#each [{ label: '인라인(나란히)', val: 'inline' }, { label: '왼쪽', val: 'left' }, { label: '가운데', val: 'center' }, { label: '오른쪽', val: 'right' }] as opt}
-						<button
-							type="button"
-							onclick={() => setImageAlign(opt.val)}
-							class="table-btn {activeImageAlign === opt.val ? 'bg-emerald-600! text-white! border-emerald-600!' : ''}"
-						>
-							{opt.label}
-						</button>
-					{/each}
-				</div>
-			{/if}
-			{#if isSliderActive}
-				<div class="flex flex-wrap items-center gap-1 border-t border-blue-200 bg-blue-50/90 px-3 py-1.5 text-xs">
-					<span class="mr-1 font-bold text-blue-800">슬라이더 크기:</span>
-					{#each [{ label: '25%', val: '25%' }, { label: '50%', val: '50%' }, { label: '75%', val: '75%' }, { label: '100%', val: '100%' }, { label: '자동', val: null }] as opt}
-						<button
-							type="button"
-							onclick={() => setSliderWidth(opt.val)}
-							class="table-btn {activeSliderWidth === opt.val ? 'bg-blue-600! text-white! border-blue-600!' : ''}"
-						>
-							{opt.label}
-						</button>
-					{/each}
-					<div class="mx-1 h-4 w-px bg-blue-200"></div>
-					<span class="mr-1 font-bold text-blue-800">배치:</span>
-					{#each [{ label: '인라인(나란히)', val: 'inline' }, { label: '왼쪽', val: 'left' }, { label: '가운데', val: 'center' }, { label: '오른쪽', val: 'right' }] as opt}
-						<button
-							type="button"
-							onclick={() => setSliderAlign(opt.val)}
-							class="table-btn {activeSliderAlign === opt.val ? 'bg-blue-600! text-white! border-blue-600!' : ''}"
-						>
-							{opt.label}
-						</button>
-					{/each}
-				</div>
-			{/if}
-		</div>
+		<TiptapToolbar
+			{editor}
+			{enableUpload}
+			hasPersonalVault={Boolean(auth.user?.id)}
+			{isDirectUploading}
+			{showUploadModal}
+			{showPersonalPicker}
+			{showHtmlSource}
+			{isTableActive}
+			{isCalloutActive}
+			{isImageActive}
+			{activeImageWidth}
+			{activeImageAlign}
+			{isSliderActive}
+			{activeSliderWidth}
+			{activeSliderAlign}
+			onUploadFiles={uploadAndInsertDirect}
+			onOpenUploadModal={() => (showUploadModal = true)}
+			onOpenPersonalPicker={() => (showPersonalPicker = true)}
+			onInsertTable={insertTable}
+			onInsertCallout={insertCallout}
+			onInsertDetails={insertDetails}
+			onOpenBlockModal={(type) => (activeBlockModal = type)}
+			onOpenChartModal={openNewChartModal}
+			onOpenSliderModal={openNewSliderModal}
+			onOpenWidgetModal={openNewWidgetModal}
+			onCopyHtmlSource={copyHtmlSource}
+			onToggleHtmlSource={toggleHtmlSource}
+			onSetImageWidth={setImageWidth}
+			onSetImageAlign={setImageAlign}
+			onSetSliderWidth={setSliderWidth}
+			onSetSliderAlign={setSliderAlign}
+		/>
 	{/if}
 
 	<!-- 💾 자동 임시저장 복원 / 상태 배너 -->
@@ -1248,214 +950,22 @@
 	</div>
 {/if}
 
-{#if activeBlockModal}
-	<div
-		use:portal
-		class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-		role="dialog"
-		aria-modal="true"
-	>
-		<div class="w-full max-w-md rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-2xl">
-			<div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-				<h3 class="text-base font-black text-slate-900">
-					{#if activeBlockModal === 'chart'}차트 삽입
-					{:else if activeBlockModal === 'action'}바로가기 버튼 카드 삽입
-					{:else if activeBlockModal === 'qr'}QR 코드 카드 삽입
-					{:else}영상 · 지도 임베드{/if}
-				</h3>
-				<button
-					type="button"
-					onclick={() => (activeBlockModal = null)}
-					class="flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-					aria-label="닫기"
-				>
-					<Icon icon="ph:x-bold" class="h-4 w-4" />
-				</button>
-			</div>
-
-			{#if activeBlockModal === 'chart'}
-				<div class="space-y-3">
-					<div class="grid grid-cols-3 gap-2">
-						<div>
-							<label class="mb-1 block text-xs font-bold text-slate-700">차트 종류</label>
-							<select bind:value={chartForm.chartType} class="w-full rounded-xl border-2 border-slate-200 px-2.5 py-2 text-xs font-bold">
-								<option value="bar">막대 (Bar)</option>
-								<option value="line">선형 (Line)</option>
-								<option value="pie">원형 (Pie)</option>
-								<option value="doughnut">도넛 (Doughnut)</option>
-							</select>
-						</div>
-						<div>
-							<label class="mb-1 block text-xs font-bold text-slate-700">제목</label>
-							<input type="text" bind:value={chartForm.title} class="w-full rounded-xl border-2 border-slate-200 px-2.5 py-2 text-xs font-bold" />
-						</div>
-						<div>
-							<label class="mb-1 block text-xs font-bold text-slate-700">값 단위</label>
-							<input type="text" bind:value={chartForm.unit} placeholder="예: 건, 명, %" class="w-full rounded-xl border-2 border-slate-200 px-2.5 py-2 text-xs font-bold" />
-						</div>
-					</div>
-					<div>
-						<label class="mb-1 block text-xs font-bold text-slate-700">항목 라벨 (쉼표 구분)</label>
-						<input type="text" bind:value={chartForm.labels} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" placeholder="1월, 2월, 3월, 4월" />
-					</div>
-
-					<div class="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3">
-						<div class="flex items-center justify-between">
-							<span class="text-xs font-black text-slate-700">데이터 시리즈 ({chartForm.datasets.length})</span>
-							<button
-								type="button"
-								onclick={() => {
-									const palette = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
-									const idx = chartForm.datasets.length;
-									chartForm.datasets = [
-										...chartForm.datasets,
-										{ label: `시리즈 ${idx + 1}`, values: '10, 20, 15, 30', color: palette[idx % palette.length] }
-									];
-								}}
-								class="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-600"
-							>
-								+ 시리즈 추가
-							</button>
-						</div>
-						{#each chartForm.datasets as ds, i}
-							<div class="flex items-center gap-1.5">
-								<input type="color" bind:value={ds.color} class="h-8 w-8 shrink-0 cursor-pointer rounded border border-slate-200 bg-white p-0.5" title="시리즈 색상" />
-								<input type="text" bind:value={ds.label} placeholder="시리즈명" class="w-24 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold" />
-								<input type="text" bind:value={ds.values} placeholder="10, 20, 30" class="flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-mono font-bold" />
-								{#if chartForm.datasets.length > 1}
-									<button
-										type="button"
-										onclick={() => (chartForm.datasets = chartForm.datasets.filter((_, idx) => idx !== i))}
-										class="px-1.5 text-xs font-bold text-rose-500 hover:text-rose-700"
-										title="시리즈 삭제"
-									>
-										✕
-									</button>
-								{/if}
-							</div>
-						{/each}
-					</div>
-
-					<div class="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-600">
-						<label class="flex items-center gap-1.5 cursor-pointer">
-							<input type="checkbox" bind:checked={chartForm.showValues} class="checkbox checkbox-xs checkbox-primary" />
-							<span>값 표시</span>
-						</label>
-						<label class="flex items-center gap-1.5 cursor-pointer">
-							<input type="checkbox" bind:checked={chartForm.showLegend} class="checkbox checkbox-xs checkbox-primary" />
-							<span>범례 표시</span>
-						</label>
-						{#if chartForm.chartType === 'bar' || chartForm.chartType === 'line'}
-							<label class="flex items-center gap-1.5 cursor-pointer">
-								<input type="checkbox" bind:checked={chartForm.stacked} class="checkbox checkbox-xs checkbox-primary" />
-								<span>누적(Stacked)</span>
-							</label>
-						{/if}
-						{#if chartForm.chartType === 'bar'}
-							<label class="flex items-center gap-1.5 cursor-pointer">
-								<input type="checkbox" bind:checked={chartForm.horizontal} class="checkbox checkbox-xs checkbox-primary" />
-								<span>가로 막대</span>
-							</label>
-						{/if}
-					</div>
-
-					<div class="flex justify-end gap-2 pt-2">
-						<button type="button" onclick={() => { editingChartPos = null; activeBlockModal = null; }} class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600">취소</button>
-						<button type="button" onclick={submitChartModal} class="rounded-xl bg-blue-600 px-5 py-2 text-xs font-black text-white hover:bg-blue-700">
-							{editingChartPos !== null ? '차트 수정 반영' : '차트 넣기'}
-						</button>
-					</div>
-				</div>
-			{:else if activeBlockModal === 'action'}
-				<div class="space-y-3">
-					<div>
-						<label class="mb-1 block text-xs font-bold text-slate-700">버튼 문구</label>
-						<input type="text" bind:value={actionForm.label} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
-					</div>
-					<div>
-						<label class="mb-1 block text-xs font-bold text-slate-700">이동 URL</label>
-						<input type="text" bind:value={actionForm.url} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-mono font-bold" placeholder="/v1/custom/dayoff 또는 https://..." />
-					</div>
-					<div>
-						<label class="mb-1 block text-xs font-bold text-slate-700">보조 설명 (선택)</label>
-						<input type="text" bind:value={actionForm.description} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
-					</div>
-					<div>
-						<label class="mb-1 block text-xs font-bold text-slate-700">스타일</label>
-						<select bind:value={actionForm.style} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold">
-							<option value="primary">파란 강조 (Primary)</option>
-							<option value="dark">다크 (Dark)</option>
-							<option value="outline">테두리 (Outline)</option>
-						</select>
-					</div>
-					<div class="flex justify-end gap-2 pt-2">
-						<button type="button" onclick={() => (activeBlockModal = null)} class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600">취소</button>
-						<button type="button" onclick={submitActionModal} class="rounded-xl bg-blue-600 px-5 py-2 text-xs font-black text-white hover:bg-blue-700">버튼 넣기</button>
-					</div>
-				</div>
-			{:else if activeBlockModal === 'embed'}
-				<div class="space-y-3">
-					<div>
-						<label class="mb-1 block text-xs font-bold text-slate-700">유튜브 또는 임베드 URL</label>
-						<input type="text" bind:value={embedForm.src} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-mono font-bold" placeholder="https://www.youtube.com/watch?v=..." />
-					</div>
-					<div>
-						<label class="mb-1 block text-xs font-bold text-slate-700">제목 (접근성 라벨)</label>
-						<input type="text" bind:value={embedForm.title} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
-					</div>
-					<div class="flex justify-end gap-2 pt-2">
-						<button type="button" onclick={() => (activeBlockModal = null)} class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600">취소</button>
-						<button type="button" onclick={submitEmbedModal} class="rounded-xl bg-blue-600 px-5 py-2 text-xs font-black text-white hover:bg-blue-700">임베드 넣기</button>
-					</div>
-				</div>
-			{:else if activeBlockModal === 'qr'}
-				<div class="space-y-3">
-					<div class="flex flex-wrap gap-1.5">
-						{#each [
-							{ label: '배차표', path: '/v1/custom/dispatch', title: '배차표 확인 QR' },
-							{ label: '블랙박스', path: '/v1/custom/blackbox', title: '블랙박스 요청 QR' },
-							{ label: '휴무신청', path: '/v1/custom/dayoff', title: '휴무 신청 QR' },
-							{ label: '설문조사', path: '/v1/custom/survey', title: '현장 설문 QR' }
-						] as preset (preset.path)}
-							<button
-								type="button"
-								onclick={() => {
-									qrForm.value = preset.path;
-									qrForm.title = preset.title;
-								}}
-								class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-black text-emerald-800 hover:bg-emerald-100"
-							>
-								{preset.label}
-							</button>
-						{/each}
-					</div>
-					<div>
-						<label class="mb-1 block text-xs font-bold text-slate-700">QR URL 또는 사내 경로</label>
-						<input type="text" bind:value={qrForm.value} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 font-mono text-xs font-bold" placeholder="/v1/custom/dispatch 또는 https://..." />
-					</div>
-					<div>
-						<label class="mb-1 block text-xs font-bold text-slate-700">카드 제목</label>
-						<input type="text" bind:value={qrForm.title} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
-					</div>
-					<div class="grid grid-cols-2 gap-2">
-						<div>
-							<label class="mb-1 block text-xs font-bold text-slate-700">부제목</label>
-							<input type="text" bind:value={qrForm.subtitle} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
-						</div>
-						<div>
-							<label class="mb-1 block text-xs font-bold text-slate-700">중앙 배지 문구</label>
-							<input type="text" bind:value={qrForm.centerText} maxlength={8} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" placeholder="JEJU" />
-						</div>
-					</div>
-					<div class="flex justify-end gap-2 pt-2">
-						<button type="button" onclick={() => (activeBlockModal = null)} class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600">취소</button>
-						<button type="button" onclick={submitQrModal} class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-black text-white hover:bg-emerald-700">QR 코드 넣기</button>
-					</div>
-				</div>
-			{/if}
-		</div>
-	</div>
-{/if}
+<TiptapBlockModals
+	bind:activeBlockModal
+	bind:editingChartPos
+	bind:chartForm
+	bind:actionForm
+	bind:embedForm
+	bind:qrForm
+	onSubmitChart={submitChartModal}
+	onSubmitAction={submitActionModal}
+	onSubmitEmbed={submitEmbedModal}
+	onSubmitQr={submitQrModal}
+	onClose={() => {
+		editingChartPos = null;
+		activeBlockModal = null;
+	}}
+/>
 
 <SliderBuilderModal
 	bind:open={showSliderModal}
@@ -1465,47 +975,6 @@
 />
 
 <style>
-	.tool-btn {
-		height: 2rem;
-		min-width: 2rem;
-		padding: 0 0.375rem;
-		border-radius: 0.5rem;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 0.95rem;
-		font-weight: 600;
-		transition: background-color 0.15s ease, color 0.15s ease;
-		cursor: pointer;
-		background: transparent;
-		border: none;
-		color: #475569;
-	}
-	.tool-btn:hover {
-		background-color: #e2e8f0;
-		color: #0f172a;
-	}
-	.tool-btn.active {
-		background-color: #eff6ff;
-		color: #2563eb;
-		box-shadow: inset 0 0 0 1px #bfdbfe;
-	}
-	.table-btn {
-		padding: 0.25rem 0.5rem;
-		border-radius: 0.375rem;
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: #1e40af;
-		background: rgba(255, 255, 255, 0.75);
-		border: 1px solid #bfdbfe;
-		cursor: pointer;
-		transition: background-color 0.15s ease, color 0.15s ease;
-	}
-	.table-btn:hover {
-		background-color: #dbeafe;
-		color: #1e3a8a;
-	}
-
 	:global(.ProseMirror) {
 		min-height: 380px;
 		outline: none;
