@@ -1140,10 +1140,12 @@
 								{/if}
 
 								<div bind:this={postBodyEl}>
-									<SafeHtml
-										html={post.content}
-										class="prose max-w-none pt-8 text-base leading-relaxed text-slate-800 prose-slate"
-									/>
+									{#key post.id}
+										<SafeHtml
+											html={post.content}
+											class="prose max-w-none pt-8 text-base leading-relaxed text-slate-800 prose-slate"
+										/>
+									{/key}
 								</div>
 
 								{#if viewMeta.ctaUrl}

@@ -387,7 +387,9 @@
 	aria-busy={!mounted ? 'true' : undefined}
 >
 	{#if mounted}
-		{@html safeHtml}
+		{#key safeHtml}
+			<div>{@html safeHtml}</div>
+		{/key}
 	{/if}
 </div>
 
