@@ -162,8 +162,8 @@ export async function saveBoardPost(params: {
 		content: editForm.content,
 		content_json: editForm.content_json,
 		app_id: 'board',
-		target_id: postId ? String(postId) : null,
-		access_level: Number(board?.min_read_rank ?? 0) === 0 ? 'PUBLIC' : 'PROTECTED',
+		target_id: postId ? String(postId) : boardSlug || null,
+		access_level: 'PROTECTED',
 		sub_path: boardSlug ? `BOARDS/${boardSlug}` : 'BOARDS',
 		serverUrl
 	});

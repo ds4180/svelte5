@@ -72,7 +72,8 @@
 				content: createForm.content,
 				content_json: createForm.content_json,
 				app_id: 'page',
-				access_level: Number(createForm.min_rank ?? 0) === 0 ? 'PUBLIC' : 'PROTECTED',
+				target_id: normalizedSlug || null,
+				access_level: 'PROTECTED',
 				sub_path: normalizedSlug ? `PAGES/${normalizedSlug}` : 'PAGES',
 				serverUrl: PUBLIC_SERVER_URL
 			});

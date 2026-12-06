@@ -124,16 +124,19 @@ export async function publishEditorContentAssets(params: {
 		serverUrl = ''
 	} = params;
 
-	if (!content || pendingPrivateAssetIds.size === 0) {
+	if (!content) {
 		return { content, content_json, publishedAssetIds: [] };
 	}
 
+	// 본문(HTML)에 포함된 모든 /media/serve/{id}를 추출합니다.
+	// (새로고침 후 재저장 시 메모리 pendingPrivateAssetIds가 비어 있어도,
+	//  백엔드 /api/media/publish가 PRIVATE 자산만 선별 승격하고 이미 배포된 PROTECTED 자산은 건너뜁니다.)
 	const serveRegex = /\/media\/serve\/(\d+)/g;
 	const foundIds = new Set<number>();
 	let match: RegExpExecArray | null;
 	while ((match = serveRegex.exec(content)) !== null) {
 		const id = Number(match[1]);
-		if (pendingPrivateAssetIds.has(id)) {
+		if (Number.isFinite(id) && id > 0) {
 			foundIds.add(id);
 		}
 	}
@@ -155,38 +158,64 @@ export async function publishEditorContentAssets(params: {
 		return { content, content_json, publishedAssetIds: [] };
 	}
 
-	const urlMap = new Map<number, string>();
+	const assetMap = new Map<number, MediaAssetLike>();
 	const publishedAssetIds: number[] = [];
 	publishedList.forEach((newAsset, idx) => {
 		const srcId = Number(newAsset?.meta_info?.published_from ?? assetIds[idx]);
-		const newUrl = getSecureMediaUrl(serverUrl, newAsset);
 		if (newAsset?.id) {
 			publishedAssetIds.push(Number(newAsset.id));
 		}
-		if (srcId && newUrl) {
-			urlMap.set(srcId, newUrl);
+		if (srcId && newAsset) {
+			assetMap.set(srcId, newAsset);
 			pendingPrivateAssetIds.delete(srcId);
 		}
 	});
 
-	if (urlMap.size === 0) {
+	if (assetMap.size === 0) {
 		return { content, content_json, publishedAssetIds };
 	}
 
 	let nextContent = content;
 	let nextJsonStr = content_json ? JSON.stringify(content_json) : null;
 
-	for (const [oldId, newUrl] of urlMap.entries()) {
-		const oldPattern = new RegExp(`(?:https?:\\/\\/[^"'\\s)]*)?(?:\\/api)?\\/media\\/serve\\/${oldId}(?:\\?[^"'\\s)]*)?`, 'g');
-		nextContent = nextContent.replace(oldPattern, newUrl);
+	for (const [oldId, newAsset] of assetMap.entries()) {
+		const defaultNewUrl = getSecureMediaUrl(serverUrl, newAsset);
+		if (!defaultNewUrl) continue;
+
+		// HTML 속성(data-images="[{&quot;...&quot;}]") 및 JSON 문자열(\") 내부에서도
+		// &quot;, &apos;, 역슬래시(\), 닫는 괄호 등을 절대 삼키지 않도록 경계를 엄격히 제한
+		const oldPattern = new RegExp(
+			`(?:https?:\\/\\/(?:(?!&quot;|&apos;)[^"'\\s\\\\<>}\\]\\),])*)?(?:\\/api)?\\/media\\/serve\\/${oldId}(?:\\?((?:(?!&quot;|&apos;)[^"'\\s\\\\<>}\\]\\),])*))?`,
+			'g'
+		);
+		const replacer = (_match: string, queryStr?: string) => {
+			if (queryStr) {
+				const sizeMatch = /(?:^|&|&amp;)size=(sm|md|lg)(?:&|$)/i.exec(queryStr);
+				if (sizeMatch) {
+					return getSecureMediaUrl(serverUrl, newAsset, sizeMatch[1]) || defaultNewUrl;
+				}
+			}
+			return defaultNewUrl;
+		};
+
+		nextContent = nextContent.replace(oldPattern, replacer);
 		if (nextJsonStr) {
-			nextJsonStr = nextJsonStr.replace(oldPattern, newUrl);
+			nextJsonStr = nextJsonStr.replace(oldPattern, replacer);
+		}
+	}
+
+	let parsedJson = content_json;
+	if (nextJsonStr) {
+		try {
+			parsedJson = JSON.parse(nextJsonStr);
+		} catch (err) {
+			console.error('[mediaService] content_json URL 치환 후 파싱 실패, 원본 유지:', err);
 		}
 	}
 
 	return {
 		content: nextContent,
-		content_json: nextJsonStr ? JSON.parse(nextJsonStr) : content_json,
+		content_json: parsedJson,
 		publishedAssetIds
 	};
 }

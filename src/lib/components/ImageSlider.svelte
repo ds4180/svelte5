@@ -205,7 +205,10 @@
 									loading={idx === 0 ? 'eager' : 'lazy'}
 									onerror={(e) => {
 										const el = e.currentTarget as HTMLImageElement;
-										if (el.src !== img.src) el.src = img.src;
+										if (!el.dataset.fallbackTried) {
+											el.dataset.fallbackTried = '1';
+											el.src = img.src;
+										}
 									}}
 									class="h-full w-full {aspect === 'auto' ? 'max-h-[560px] object-contain' : 'object-cover'}"
 								/>
@@ -217,7 +220,10 @@
 								loading={idx === 0 ? 'eager' : 'lazy'}
 								onerror={(e) => {
 									const el = e.currentTarget as HTMLImageElement;
-									if (el.src !== img.src) el.src = img.src;
+									if (!el.dataset.fallbackTried) {
+										el.dataset.fallbackTried = '1';
+										el.src = img.src;
+									}
 								}}
 								class="h-full w-full {aspect === 'auto' ? 'max-h-[560px] object-contain' : 'object-cover'}"
 							/>
@@ -310,7 +316,10 @@
 							loading="lazy"
 							onerror={(e) => {
 								const el = e.currentTarget as HTMLImageElement;
-								if (el.src !== img.src) el.src = img.src;
+								if (!el.dataset.fallbackTried) {
+									el.dataset.fallbackTried = '1';
+									el.src = img.src;
+								}
 							}}
 							class="h-full w-full object-cover"
 						/>

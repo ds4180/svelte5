@@ -95,8 +95,8 @@
 				content: editForm.content,
 				content_json: editForm.content_json,
 				app_id: 'page',
-				target_id: editForm.id ? String(editForm.id) : null,
-				access_level: Number(editForm.min_rank ?? 0) === 0 ? 'PUBLIC' : 'PROTECTED',
+				target_id: editForm.slug || (editForm.id ? String(editForm.id) : null),
+				access_level: 'PROTECTED',
 				sub_path: editForm.slug ? `PAGES/${editForm.slug}` : 'PAGES',
 				serverUrl: PUBLIC_SERVER_URL
 			});
