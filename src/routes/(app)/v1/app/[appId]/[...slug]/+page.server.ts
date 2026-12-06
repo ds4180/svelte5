@@ -25,14 +25,6 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
 	const { appId, slug } = params;
 	const user = locals.user || null;
 
-	// appId → 컴포넌트 자동 추론 매핑 (AppRegistry 폴백용)
-	const AUTO_COMPONENT_MAP: Record<string, string> = {
-		board: 'BoardEngine',
-		boards: 'BoardEngine',
-		calendar: 'CalendarEngine',
-		dayoff: 'DayOffEngine'
-	};
-
 	// 1. AppRegistry 조회와 (slug 존재 시) 범용 데이터 조회를 병렬 시작하여 직렬 워터폴 지연 제거
 	const appResPromise = fetch(`/api/v1/admin/apps/${appId}`).catch((e) => {
 		console.warn(`⚠️ [SSR] AppRegistry fetch error:`, e instanceof Error ? e.message : String(e));
@@ -59,28 +51,15 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
 	}
 
 	if (!appInfo) {
-		// ⚡ 폴백: AppRegistry 조회 실패 시 appId 로 컴포넌트를 추론
-		const inferredComponent = AUTO_COMPONENT_MAP[appId.toLowerCase()];
-		if (inferredComponent) {
-			console.warn(
-				`⚠️ [SSR] AppRegistry miss for "${appId}". Falling back to inferred component: ${inferredComponent}`
-			);
-			appInfo = {
-				app_id: appId,
-				name: appId,
-				main_component: inferredComponent
-			};
-		} else {
-			// 알 수 없는 appId → 명확한 404
-			throw error(
-				404,
-				`앱 "${appId}"을 찾을 수 없습니다. 관리자에서 앱을 먼저 등록해주세요.`
-			);
-		}
+		// DB AppRegistry SSOT 강제: 미등록 appId는 추론 폴백 없이 명확한 404 반환
+		throw error(
+			404,
+			`앱 "${appId}"을 찾을 수 없습니다. 관리자에서 앱을 먼저 등록해주세요.`
+		);
 	}
 
 	const normalizedAppId = appId.toLowerCase();
-	const isInstanceScopedApp = normalizedAppId === 'board' || normalizedAppId === 'boards' || normalizedAppId === 'page';
+	const isInstanceScopedApp = normalizedAppId === 'board' || normalizedAppId === 'page';
 
 	// 1-1. 🛡️ [4단계 권한 SSR 입구 검문] (1.root(9) ➔ 2.is_active ➔ 3.deny_groups ➔ 4.allow_groups ➔ 5.min_read_rank)
 	// - board / page 처럼 개별 인스턴스(BoardConfig, Page)가 자체 권한을 가지는 앱은

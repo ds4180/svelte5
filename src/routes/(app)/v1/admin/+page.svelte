@@ -169,10 +169,7 @@
 			const preset = INSTALL_APP_PRESETS[normalizedId] || {};
 			const displayType = preset.displayType || rawType;
 			const typeStyle = DEFAULT_TYPE_STYLE[displayType] || DEFAULT_TYPE_STYLE.CUSTOM;
-			const normalizedRoute =
-				app.frontend_route === '/v1/admin/boards'
-					? '/v1/admin/board'
-					: app.frontend_route || `/v1/admin/${normalizedId}`;
+			const normalizedRoute = app.frontend_route || `/v1/admin/${normalizedId}`;
 
 			list.push({
 				type: displayType,
@@ -238,14 +235,12 @@
 	function getLiveMod(mod) {
 		const live = mod.appId ? liveAppMap[mod.appId] : null;
 		const minRank = live?.min_read_rank != null ? Number(live.min_read_rank) : Number(mod.minRank ?? 4);
-		const normalizedRoute =
-			live?.frontend_route === '/v1/admin/boards' ? '/v1/admin/board' : live?.frontend_route;
 		return {
 			...mod,
 			title: live?.title || live?.name || mod.title,
 			desc: live?.description || mod.desc,
 			icon: live?.icon_default || mod.icon,
-			link: normalizedRoute || mod.link,
+			link: live?.frontend_route || mod.link,
 			minRank,
 			allowGroups: extractGroupsForAction(live?.allow_groups, 'read'),
 			denyGroups: extractGroupsForAction(live?.deny_groups, 'read'),
