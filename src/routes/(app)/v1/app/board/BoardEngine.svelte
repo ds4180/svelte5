@@ -26,6 +26,7 @@
 	import BoardBlogLayout from './layouts/BoardBlogLayout.svelte';
 	import {
 		getBoardCategories,
+		ALL_POST_META_KEYS,
 		buildPostMetaMenuItems,
 		getPostMetaPresentation
 	} from './layouts/boardUtils';
@@ -375,21 +376,7 @@
 	}
 
 	const SYSTEM_META_KEYS = new Set([
-		'is_pinned',
-		'pin_until',
-		'title_bold',
-		'is_secret',
-		'category',
-		'publish_at',
-		'expire_at',
-		'effective_date',
-		'allow_comment',
-		'require_read_receipt',
-		'hide_author',
-		'push_on_create',
-		'cta_label',
-		'cta_url',
-		'card_tone',
+		...ALL_POST_META_KEYS,
 		'allow_groups',
 		'deny_groups',
 		'attachments'
