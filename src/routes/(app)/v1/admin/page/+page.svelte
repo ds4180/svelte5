@@ -189,6 +189,9 @@
 		try {
 			const payload = { ...metaForm };
 			delete payload.customOptions;
+			if (!payload.published_at) payload.published_at = null;
+			if (!payload.expired_at) payload.expired_at = null;
+			if (!payload.redirect_url) payload.redirect_url = null;
 
 			metaForm.customOptions.forEach((/** @type {{ key: string; value: any }} */ opt) => {
 				if (opt.key.trim()) payload[opt.key.trim()] = opt.value;
