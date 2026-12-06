@@ -16,7 +16,7 @@
 	let { data } = $props();
 	let pageData = $derived(data.pageData);
 	let isEditQuery = $derived(page.url.searchParams.get('edit') === 'true');
-	let isAdmin = $derived((auth.user?.rank_level ?? 0) >= 4);
+	let isAdmin = $derived(auth.isRoot || Boolean(data.canEditPage));
 
 	let showViewers = $state(false);
 	let viewersLoading = $state(false);

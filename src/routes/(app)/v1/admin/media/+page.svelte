@@ -55,8 +55,8 @@
 		can_admin_write: false
 	});
 
-	const canAdminRead = $derived(permissions.can_admin_read || userRank >= 4);
-	const canAdminWrite = $derived(permissions.can_admin_write || userRank >= 4);
+	const canAdminRead = $derived(auth.isRoot || Boolean(permissions.can_admin_read));
+	const canAdminWrite = $derived(auth.isRoot || Boolean(permissions.can_admin_write));
 
 	const tabConfigs = $derived(
 		buildMediaExplorerTabs({

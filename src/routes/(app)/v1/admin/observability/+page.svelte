@@ -51,7 +51,7 @@
 		'credit_card'
 	]);
 	let serverCanWrite = $state<boolean | null>(null);
-	const canWrite = $derived(serverCanWrite !== null ? serverCanWrite : userRank >= 4);
+	const canWrite = $derived(serverCanWrite !== null ? serverCanWrite : auth.isRoot);
 
 	// --- 상단 4대 핵심 지표 요약 ---
 	let summary = $state<ObservabilitySummary>({

@@ -144,7 +144,7 @@
 		const nextOptions = { ...prevOptions, [key]: nextValue };
 		board = { ...board, options: nextOptions };
 
-		if ((auth.user?.rank_level ?? 0) >= 4 && board.id) {
+		if (isBoardAdmin && board.id) {
 			try {
 				await adminUpdateBoard(board.id, { options: nextOptions });
 				toast.success(`세부 옵션('${key}')이 저장되었습니다.`);

@@ -49,7 +49,7 @@
     normalizeGroupManageSettings(DEFAULT_GROUP_MANAGE_SETTINGS)
   );
   let serverCanWrite = $state<boolean | null>(null);
-  const canWrite = $derived(serverCanWrite !== null ? serverCanWrite : userRank >= 8);
+  const canWrite = $derived(serverCanWrite !== null ? serverCanWrite : auth.isRoot);
 
   // 2. 데이터 및 탭 상태
   let loading = $state(true);

@@ -43,7 +43,7 @@
 	// --- 동적 정책 및 거버넌스 권한 상태 ---
 	let taskSettings = $state<TaskSettings>(normalizeTaskSettings(DEFAULT_TASK_SETTINGS));
 	let serverCanWrite = $state<boolean | null>(null);
-	const canWrite = $derived(serverCanWrite !== null ? serverCanWrite : userRank >= 8);
+	const canWrite = $derived(serverCanWrite !== null ? serverCanWrite : auth.isRoot);
 
 	// --- 탭 및 필터 상태 ---
 	type ActiveTab = 'monitor' | 'schedule' | 'register' | 'settings';
