@@ -879,12 +879,19 @@
 						{@const viewMeta = getPostMetaPresentation(post, board?.options)}
 						{@const viewBindings = viewMeta.allowComment
 							? bindings
-							: (bindings || []).filter(
-									(/** @type {any} */ b) =>
-										!String(b?.engine_key || b?.registry_code || b?.app_id || '').includes(
-											'comment'
-										)
-								)}
+							: (bindings || []).filter((/** @type {any} */ b) => {
+									const idStr = [
+										b?.service_id,
+										b?.engine_id,
+										b?.engine_key,
+										b?.registry_code,
+										b?.service_component
+									]
+										.filter(Boolean)
+										.join(' ')
+										.toLowerCase();
+									return !idStr.includes('comment') && !idStr.includes('coment');
+								})}
 						<article class="mx-auto max-w-4xl" in:fade={{ duration: 250 }}>
 							<div
 								class="board-fullbleed-card rounded-3xl border-2 p-6 shadow-sm sm:p-10 {viewMeta.cardToneClass}"
@@ -1076,6 +1083,12 @@
 							</div>
 
 							<!-- 💬 Dynamic Service Bindings (블록/인라인/2분할/카드묶음 동적 레이아웃 렌더링) -->
+							{#if !viewMeta.allowComment}
+								<div class="mt-4 flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-500">
+									<Icon icon="ph:chat-circle-slash-bold" class="h-4 w-4 text-slate-400" />
+									<span>이 게시글은 댓글 작성이 비활성화되어 있습니다.</span>
+								</div>
+							{/if}
 							<ServiceBundleRenderer
 								bindings={viewBindings}
 								{post}
