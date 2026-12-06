@@ -172,16 +172,11 @@ export class AuthState {
 	setUser(userData: UserProfile | null): void {
 		this.user = userData;
 		if (browser) {
-			if (this !== fallbackAuth) {
-				fallbackAuth.user = userData;
-			}
 			try {
 				if (userData) {
 					localStorage.setItem('auth_user', JSON.stringify(userData));
-					console.log('👤 [AuthState] User Synced:', userData.username);
 				} else {
 					localStorage.removeItem('auth_user');
-					console.log('👤 [AuthState] User Cleared.');
 				}
 			} catch (err) {
 				console.warn('⚠️ [AuthState] LocalStorage 동기화 건너뜀:', err);
@@ -195,9 +190,6 @@ export class AuthState {
 	clear(): void {
 		this.user = null;
 		if (browser) {
-			if (this !== fallbackAuth) {
-				fallbackAuth.user = null;
-			}
 			if (activeClientAuth && activeClientAuth !== this) {
 				activeClientAuth.user = null;
 			}
@@ -210,45 +202,43 @@ export class AuthState {
 			}
 			document.cookie = 'accessToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;';
 			document.cookie = 'refreshToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;';
-			console.log('👤 [AuthState] Context, Tokens & Cookies Completely Cleared.');
 		}
 	}
-}
-
-/**
- * [레거시 호환 헬퍼] 토큰 및 세션 즉시 소거
- */
-export function clearTokens(): void {
-	auth.clear();
 }
 
 let activeClientAuth: AuthState | null = null;
 
 /**
- * 🌟 [최상위 Root 레이아웃 전용]
+ * 🌟 [최상위 Root 레이아웃 전용] 요청별 독립 AuthState Context 등록
  */
 export function setAuthContext(initialUser: UserProfile | null = null): AuthState {
 	const authState = new AuthState(initialUser);
 	if (browser) {
 		activeClientAuth = authState;
-		fallbackAuth.user = initialUser;
 	}
 	setContext(AUTH_KEY, authState);
 	return authState;
 }
 
 /**
- * 🌟 [하위 모든 컴포넌트 전용]
+ * 🌟 [하위 Svelte 컴포넌트 전용] SSR 격리 AuthState Context 조회
  */
 export function getAuthContext(): AuthState {
-	const context = getContext<AuthState>(AUTH_KEY);
+	const context = getContext<AuthState | undefined>(AUTH_KEY);
 	if (context) {
 		return context;
 	}
-	return fallbackAuth;
+	if (browser && activeClientAuth) {
+		return activeClientAuth;
+	}
+	// SSR에서 Context 외부 접근 시 공유 전역 객체 대신 빈 단발 인스턴스를 반환해 사용자 간 누수를 차단
+	return new AuthState();
 }
 
-// 📌 [기존 레거시 코드 100% 하위 호환성 유지]
-const fallbackAuth = new AuthState();
-export const auth = fallbackAuth;
-export default auth;
+/**
+ * 🌐 [브라우저 비-컴포넌트 모듈 전용] api/websocket/offlineSync/miniapps에서 현재 클라이언트 세션 조회
+ * - SSR(Node.js)에서는 항상 null을 반환하여 교차 요청 상태 공유를 원천 차단합니다.
+ */
+export function getClientAuth(): AuthState | null {
+	return browser ? activeClientAuth : null;
+}

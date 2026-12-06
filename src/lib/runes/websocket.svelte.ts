@@ -1,5 +1,5 @@
 import { browser } from '$app/environment';
-import { auth } from '$lib/runes/auth.svelte';
+import { getClientAuth } from '$lib/runes/auth.svelte';
 import { toast } from '$lib/runes/toast.svelte';
 
 /**
@@ -191,7 +191,7 @@ class WebSocketService {
 	 *    만료·추방 상태이면 유령 로그인 화면을 즉시 정리하고 로그인 페이지로 안내합니다.
 	 */
 	async #verifySessionAfterUnauthorizedClose(): Promise<void> {
-		if (!browser || !auth.user || this.#isIntentionalClose) return;
+		if (!browser || !getClientAuth()?.user || this.#isIntentionalClose) return;
 		try {
 			const res = await fetch('/api/users/me', {
 				credentials: 'include',
@@ -204,7 +204,7 @@ class WebSocketService {
 				return;
 			}
 			if (res.status === 401 || res.status === 403) {
-				auth.clear();
+				getClientAuth()?.clear();
 				toast.warning('세션이 만료되었거나 다른 기기에서 로그인하여 접속이 종료되었습니다.');
 				if (!window.location.pathname.startsWith('/login')) {
 					const returnTo = encodeURIComponent(window.location.pathname + window.location.search);

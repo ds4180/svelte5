@@ -9,7 +9,7 @@
  *   인증 컨텍스트와 독립적으로 안전 재시도(1회)를 통해 로딩 완료를 보장합니다.
  */
 
-import { auth } from './auth.svelte';
+import { getClientAuth } from './auth.svelte';
 import { websocket } from './websocket.svelte';
 import * as api from '$lib/api/miniapp';
 import type { MiniappCounts, MiniappItem, MiniappQueryParams, MiniappSummary } from '$lib/api/miniapp';
@@ -72,7 +72,7 @@ class MiniappStore {
 
 			// 2. 다른 탭/앱에서 복귀 시 dirty이거나 TTL 만료면 즉시 자동 동기화 (F5 불필요)
 			document.addEventListener('visibilitychange', () => {
-				if (document.visibilityState === 'visible' && auth.isAuthenticated) {
+				if (document.visibilityState === 'visible' && Boolean(getClientAuth()?.isAuthenticated)) {
 					this.syncIfStale();
 				}
 			});
@@ -86,7 +86,7 @@ class MiniappStore {
 		const jitterMs = 1500 + Math.floor(Math.random() * 2500);
 		this.wsSyncTimer = setTimeout(() => {
 			this.wsSyncTimer = null;
-			if (!auth.isAuthenticated || !this.dirty) return;
+			if (!getClientAuth()?.isAuthenticated || !this.dirty) return;
 			if (this.itemsLoaded) {
 				this.ensureSummaryLoaded(true);
 			} else {
@@ -95,7 +95,7 @@ class MiniappStore {
 		}, jitterMs);
 	}
 
-	syncIfStale(authenticated = auth.isAuthenticated): void {
+	syncIfStale(authenticated = Boolean(getClientAuth()?.isAuthenticated)): void {
 		if (!authenticated) return;
 		if (this.itemsLoaded) {
 			this.ensureSummaryLoaded(true);
@@ -145,7 +145,7 @@ class MiniappStore {
 	/**
 	 * 🛡️ 뱃지 카운트만 보장 로드 (레이아웃에서 TTL 이내 중복 호출 생략)
 	 */
-	async ensureCountsLoaded(authenticated = auth.isAuthenticated): Promise<void> {
+	async ensureCountsLoaded(authenticated = Boolean(getClientAuth()?.isAuthenticated)): Promise<void> {
 		if (!authenticated) {
 			this.reset();
 			return;
@@ -158,7 +158,7 @@ class MiniappStore {
 	/**
 	 * 🛡️ 카운트 + 피드 목록 단일 통합 보장 로드 (랜딩·대시보드·피드 전용, 실패 시 1회 안전 재시도)
 	 */
-	async ensureSummaryLoaded(authenticated = auth.isAuthenticated, force = false): Promise<void> {
+	async ensureSummaryLoaded(authenticated = Boolean(getClientAuth()?.isAuthenticated), force = false): Promise<void> {
 		if (!authenticated) {
 			this.reset();
 			return;
@@ -219,7 +219,7 @@ class MiniappStore {
 	/**
 	 * 📊 뱃지용 미결 건수 로드 (중복 동시 호출 병합)
 	 */
-	async loadCounts(authenticated = auth.isAuthenticated): Promise<void> {
+	async loadCounts(authenticated = Boolean(getClientAuth()?.isAuthenticated)): Promise<void> {
 		if (!authenticated) return;
 		if (this.countsInFlight) return this.countsInFlight;
 		if (this.summaryInFlight) return this.summaryInFlight;

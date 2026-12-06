@@ -1,5 +1,5 @@
 import { browser } from '$app/environment';
-import { auth } from '$lib/runes/auth.svelte';
+import { getClientAuth } from '$lib/runes/auth.svelte';
 import { toast } from '$lib/runes/toast.svelte';
 import { websocket } from '$lib/runes/websocket.svelte';
 
@@ -200,7 +200,7 @@ class OfflineSyncManager {
 	 * 3. 우체통 대기 목록 및 건수 새로고침
 	 */
 	async refreshPendingList(): Promise<OutboxPendingItem[]> {
-		const currentUid = auth.user?.id ?? null;
+		const currentUid = getClientAuth()?.user?.id ?? null;
 		const filterOwned = (rows: any[]) =>
 			currentUid == null
 				? []
@@ -254,7 +254,7 @@ class OfflineSyncManager {
 	 * 4. 📮 [핵심] 오프라인 쓰기 작업을 임시 우체통(IndexedDB)에 안전하게 보관
 	 */
 	async enqueue(method: string, url: string, params: any, label?: string): Promise<boolean> {
-		const ownerUserId = auth.user?.id ?? null;
+		const ownerUserId = getClientAuth()?.user?.id ?? null;
 		if (ownerUserId == null) {
 			return false;
 		}
@@ -346,7 +346,7 @@ class OfflineSyncManager {
 	 */
 	async syncAll(): Promise<void> {
 		if (!browser || this.isSyncing || !navigator.onLine) return;
-		const currentUserId = auth.user?.id ?? null;
+		const currentUserId = getClientAuth()?.user?.id ?? null;
 		if (currentUserId == null) return;
 
 		const db = await this.#openDB();
@@ -521,7 +521,7 @@ class OfflineSyncManager {
 	}
 
 	#buildCacheKey(url: string): string {
-		const uid = auth.user?.id ?? 'guest';
+		const uid = getClientAuth()?.user?.id ?? 'guest';
 		return `u:${uid}:${url}`;
 	}
 

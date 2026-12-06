@@ -1,5 +1,5 @@
 import { env } from '$env/dynamic/public';
-import { auth } from '$lib/runes/auth.svelte';
+import { getClientAuth } from '$lib/runes/auth.svelte';
 import { toast } from '$lib/runes/toast.svelte';
 import { offlineSync } from '$lib/runes/offlineSync.svelte';
 import { formatApiError } from '$lib/utils/error';
@@ -168,8 +168,9 @@ export async function fastApi<TResponse = any, TBody = unknown>(
 			console.warn('[API] 401 Unauthorized: 인증 실패 또는 세션 만료');
 			const isLoginAttempt = normalizedUrl.includes('/users/login');
 
-			if (browser && !isLoginAttempt && auth.user) {
-				auth.clear();
+			const clientAuth = getClientAuth();
+			if (browser && !isLoginAttempt && clientAuth?.user) {
+				clientAuth.clear();
 				if (!isHandlingUnauthorized) {
 					isHandlingUnauthorized = true;
 					toast.warning('세션이 만료되었거나 다른 기기에서 로그인하여 접속이 종료되었습니다.');
