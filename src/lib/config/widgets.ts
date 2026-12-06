@@ -17,6 +17,25 @@ export const DEFAULT_REPORT_REASONS = [
 	'기타'
 ];
 
+export interface ReactionEmojiOption {
+	id: string;
+	emoji: string;
+	label: string;
+	activeClass: string;
+}
+
+/** 네이버 밴드형 8종 표정짓기 목록 (SSOT: ReactionEngine + ReactionWidget 공용) */
+export const REACTION_EMOJIS: ReactionEmojiOption[] = [
+	{ id: 'like', emoji: '👍', label: '좋아요', activeClass: 'border-blue-500 bg-blue-50 text-blue-700' },
+	{ id: 'ok', emoji: '👌', label: 'OK', activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-700' },
+	{ id: 'love', emoji: '❤️', label: '최고예요', activeClass: 'border-rose-500 bg-rose-50 text-rose-700' },
+	{ id: 'haha', emoji: '😂', label: '웃겨요', activeClass: 'border-amber-500 bg-amber-50 text-amber-700' },
+	{ id: 'clap', emoji: '👏', label: '박수', activeClass: 'border-violet-500 bg-violet-50 text-violet-700' },
+	{ id: 'sad', emoji: '😢', label: '슬퍼요', activeClass: 'border-sky-500 bg-sky-50 text-sky-700' },
+	{ id: 'angry', emoji: '😠', label: '화나요', activeClass: 'border-orange-500 bg-orange-50 text-orange-700' },
+	{ id: 'dislike', emoji: '👎', label: '싫어요', activeClass: 'border-slate-600 bg-slate-100 text-slate-800' }
+];
+
 export const EXCLUDED_NON_DATA_WIDGETS = new Set([
 	'chart',
 	'slider',
@@ -112,12 +131,21 @@ export const WIDGET_FORM_SCHEMAS: Record<string, WidgetFormFieldSpec[]> = {
 	reaction: [
 		{ key: 'key', label: '고유 반응 키 (data-key)', type: 'text', placeholder: '비워두면 페이지 경로 자동 생성', mono: true },
 		{
+			key: 'mode',
+			label: '표시 모드',
+			type: 'select',
+			options: [
+				{ value: 'emoji', label: '표정짓기 8종 (밴드형 · 권장)' },
+				{ value: 'basic', label: '기본 좋아요/싫어요 2종' }
+			]
+		},
+		{
 			key: 'show-dislike',
-			label: '싫어요 버튼 표시',
+			label: '싫어요 표정 포함',
 			type: 'select',
 			options: [
 				{ value: 'true', label: '표시' },
-				{ value: 'false', label: '숨김 (좋아요만)' }
+				{ value: 'false', label: '숨김' }
 			]
 		}
 	],

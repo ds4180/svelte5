@@ -325,9 +325,9 @@ registerWidgets([
 	{
 		id: 'reaction',
 		category: 'live',
-		label: '좋아요 · 반응 위젯',
-		icon: 'ph:thumbs-up-bold',
-		description: '페이지 본문 좋아요·싫어요 반응 버튼 및 실시간 카운트',
+		label: '표정짓기 · 반응 위젯',
+		icon: 'ph:smiley-bold',
+		description: '네이버 밴드형 8종 표정짓기(좋아요·OK·최고·웃겨요·박수·슬퍼요·화나요·싫어요) 및 반응자 명단',
 		selector: '[data-widget="reaction"]',
 		passUser: true,
 		load: () => import('$lib/widgets/ReactionWidget.svelte'),
@@ -336,6 +336,7 @@ registerWidgets([
 			return {
 				key: el.getAttribute('data-key') || '',
 				title: el.getAttribute('data-title') || '',
+				mode: el.getAttribute('data-mode') || '',
 				...(showDislikeAttr !== null ? { showDislike: showDislikeAttr !== 'false' } : {})
 			};
 		}

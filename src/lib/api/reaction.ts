@@ -1,10 +1,17 @@
 import { fastApi } from './index';
 
+export interface ReactorItem {
+	user_id: number;
+	display_name: string;
+	reaction_type: string;
+}
+
 export interface ReactionSummary {
 	post_id: number;
 	counts: Record<string, number>;
 	my_reaction: string | null;
 	total: number;
+	reactors?: ReactorItem[];
 }
 
 export const getReactions = (postId: number | string) =>
