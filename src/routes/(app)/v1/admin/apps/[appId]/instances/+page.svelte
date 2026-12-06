@@ -4,6 +4,7 @@
 	 * @description 특정 앱 엔진의 인스턴스(게시판 등) 목록 관리
 	 */
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import * as api from '$lib/api/admin';
 	import { toast } from '$lib/runes/toast.svelte';
@@ -33,24 +34,18 @@
 	let appInfo = $state<AppInfo | null>(null);
 
 	async function loadData() {
+		if (appId === 'page') {
+			await goto('/v1/admin/page', { replaceState: true });
+			return;
+		}
 		loading = true;
 		try {
 			// 1. 앱 정보 로드
 			appInfo = await api.adminGetAppDetail(appId);
 
-			// 2. 인스턴스 목록 로드
+			// 2. 인스턴스 목록 로드 (게시판 등 동적 인스턴스 앱 전용)
 			if (appId === 'board') {
 				instances = await api.adminGetBoards();
-			} else if (appId === 'page') {
-				// 페이지 엔진의 경우 '페이지' 목록을 인스턴스처럼 취급하여 로드
-				// admin.js 에 adminGetPages 가 없다면 대비하여 api 객체 확인 필요
-				if (api.adminGetPages) {
-					instances = await api.adminGetPages();
-				} else {
-					// page.ts 에서 가져오는 로직 (추후 admin.ts 통합 권장)
-					const pageApi = await import('$lib/api/page');
-					instances = await pageApi.adminGetPages();
-				}
 			} else {
 				instances = [];
 			}

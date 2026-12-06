@@ -231,7 +231,7 @@
 		try {
 			await api.adminDeletePage(page.id);
 			toast.success('삭제되었습니다.');
-			goto('/v1/admin/apps/page/instances');
+			goto('/v1/admin/page');
 		} catch (e) {
 			toast.error('삭제 실패: ' + formatApiError(e, '오류'));
 		}
@@ -290,7 +290,7 @@
 	function toggleEdit() {
 		if (!isAdmin) return;
 		if (mode === 'create') {
-			goto('/v1/admin/apps/page/instances');
+			goto('/v1/admin/page');
 			return;
 		}
 		if (mode === 'edit') {
@@ -490,7 +490,7 @@
 							<span>{editPreview ? '편집으로 돌아가기' : '미리보기'}</span>
 						</button>
 						<a
-							href="/v1/admin/apps/page/instances"
+							href="/v1/admin/page"
 							class="rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 hover:border-slate-300 hover:text-slate-900 transition"
 						>
 							관리자 목록
