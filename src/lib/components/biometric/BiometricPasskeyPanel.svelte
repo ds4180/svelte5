@@ -441,6 +441,24 @@
 											인증 {pk.sign_count ?? 0}회
 										</span>
 									</div>
+									<div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-500">
+										<span class="font-bold text-slate-600">ID:</span>
+										<code class="break-all select-all rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-slate-800">
+											{pk.credential_id}
+										</code>
+										<button
+											type="button"
+											onclick={() => {
+												if (navigator.clipboard) {
+													navigator.clipboard.writeText(pk.credential_id);
+													toast.success('Passkey ID가 복사되었습니다.');
+												}
+											}}
+											class="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-black text-blue-600 hover:bg-blue-50"
+										>
+											복사
+										</button>
+									</div>
 									<p class="mt-1 text-[11px] font-medium text-slate-400">
 										등록: {pk.created_at ? formatDateTime(pk.created_at) : '-'}
 										{#if pk.last_used_at}
