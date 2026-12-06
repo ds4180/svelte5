@@ -7,6 +7,7 @@
 	import type { Editor } from '@tiptap/core';
 	import Icon from '@iconify/svelte';
 	import type { BlockModalType } from './TiptapBlockModals.svelte';
+	import type { ExtrasModalType } from './TiptapExtrasModal.svelte';
 
 	interface Props {
 		editor: Editor;
@@ -16,6 +17,7 @@
 		showUploadModal: boolean;
 		showPersonalPicker: boolean;
 		showHtmlSource: boolean;
+		isZenMode: boolean;
 		isTableActive: boolean;
 		isCalloutActive: boolean;
 		isImageActive: boolean;
@@ -31,6 +33,8 @@
 		onInsertCallout: (variant: string) => void;
 		onInsertDetails: () => void;
 		onOpenBlockModal: (type: BlockModalType) => void;
+		onOpenExtrasModal: (type: ExtrasModalType) => void;
+		onToggleZenMode: () => void;
 		onOpenChartModal: () => void;
 		onOpenSliderModal: () => void;
 		onOpenWidgetModal: () => void;
@@ -50,6 +54,7 @@
 		showUploadModal,
 		showPersonalPicker,
 		showHtmlSource,
+		isZenMode,
 		isTableActive,
 		isCalloutActive,
 		isImageActive,
@@ -65,6 +70,8 @@
 		onInsertCallout,
 		onInsertDetails,
 		onOpenBlockModal,
+		onOpenExtrasModal,
+		onToggleZenMode,
 		onOpenChartModal,
 		onOpenSliderModal,
 		onOpenWidgetModal,
@@ -252,6 +259,10 @@
 			<button type="button" title="이미지 슬라이더 삽입" onclick={onOpenSliderModal} class="tool-btn {isSliderActive ? 'active' : ''}"><Icon icon="ph:slideshow-bold" /></button>
 			<button type="button" title="QR 코드 카드 삽입" onclick={() => onOpenBlockModal('qr')} class="tool-btn text-emerald-700 hover:bg-emerald-50"><Icon icon="ph:qr-code-bold" /></button>
 			<button type="button" title="동적 위젯 삽입" onclick={onOpenWidgetModal} class="tool-btn text-blue-700 hover:bg-blue-50"><Icon icon="ph:puzzle-piece-bold" /></button>
+			<button type="button" title="문서 서식(템플릿) 삽입" onclick={() => onOpenExtrasModal('template')} class="tool-btn text-indigo-700 hover:bg-indigo-50"><Icon icon="ph:file-text-bold" /></button>
+			<button type="button" title="전자서명 그려서 삽입" onclick={() => onOpenExtrasModal('signature')} class="tool-btn text-purple-700 hover:bg-purple-50"><Icon icon="ph:signature-bold" /></button>
+			<button type="button" title="다단 레이아웃 · 컬러 배지" onclick={() => onOpenExtrasModal('layout')} class="tool-btn"><Icon icon="ph:columns-bold" /></button>
+			<button type="button" title="찾기 및 바꾸기" onclick={() => onOpenExtrasModal('findReplace')} class="tool-btn"><Icon icon="ph:magnifying-glass-bold" /></button>
 			<button type="button" title="구분선" onclick={() => editor.chain().focus().setHorizontalRule().run()} class="tool-btn"><Icon icon="ph:minus-bold" /></button>
 		</div>
 
@@ -260,6 +271,7 @@
 			<div class="mx-1 h-5 w-px bg-slate-200 sm:hidden"></div>
 			<button type="button" title="본문 HTML 복사" aria-label="본문 HTML 복사" onclick={onCopyHtmlSource} class="tool-btn text-slate-600 hover:text-blue-700"><Icon icon="ph:copy-bold" /></button>
 			<button type="button" title="HTML 소스 보기 / 직접 편집" aria-label="HTML 소스 보기 / 직접 편집" onclick={onToggleHtmlSource} class="tool-btn {showHtmlSource ? 'active' : 'text-slate-600 hover:text-blue-700'}"><Icon icon="ph:code-bold" /></button>
+			<button type="button" title={isZenMode ? '전체화면 종료' : '집중 작성 전체화면 (Zen Mode)'} aria-label="집중 작성 전체화면" onclick={onToggleZenMode} class="tool-btn {isZenMode ? 'active' : 'text-slate-600 hover:text-blue-700'}"><Icon icon={isZenMode ? 'ph:arrows-in-simple-bold' : 'ph:arrows-out-simple-bold'} /></button>
 			<div class="mx-1 h-5 w-px bg-slate-200"></div>
 			<button type="button" title="실행 취소" aria-label="실행 취소" onclick={() => editor.chain().focus().undo().run()} class="tool-btn text-slate-400 hover:text-slate-700"><Icon icon="ph:arrow-counter-clockwise-bold" /></button>
 			<button type="button" title="다시 실행" aria-label="다시 실행" onclick={() => editor.chain().focus().redo().run()} class="tool-btn text-slate-400 hover:text-slate-700"><Icon icon="ph:arrow-clockwise-bold" /></button>

@@ -5,6 +5,7 @@
 	 * @prop {{ id: number }} post - 부모 게시물 객체 (id 필수)
 	 */
 	import * as commentApi from '$lib/api/comment';
+	import { updatePostCommentMeta } from '$lib/api/board';
 	import {
 		uploadCommentTempFiles,
 		mergePickedPersonalAssets,
@@ -72,6 +73,65 @@
 	let replyContent = $state('');
 	let replySubmitting = $state(false);
 	const totalCommentCount = $derived(countTotalComments(comments));
+
+	// --- [댓글 정렬 · 상단 고정 · Q&A 채택 상태] ---
+	let commentSort = $state(/** @type {'oldest' | 'latest'} */ ('oldest'));
+	let pinnedCommentId = $state(/** @type {number | null} */ (post?.extra_data?.pinned_comment_id ?? null));
+	let acceptedCommentId = $state(/** @type {number | null} */ (post?.extra_data?.accepted_comment_id ?? null));
+	let updatingCommentMeta = $state(false);
+
+	const isAdminUser = $derived(Number(auth.user?.rank ?? 0) >= 4);
+	const isPostAuthor = $derived(Boolean(auth.user?.id && post?.user_id && auth.user.id === post.user_id));
+
+	$effect(() => {
+		pinnedCommentId = post?.extra_data?.pinned_comment_id ?? null;
+		acceptedCommentId = post?.extra_data?.accepted_comment_id ?? null;
+	});
+
+	const sortedComments = $derived.by(() => {
+		const list = [...comments];
+		list.sort((a, b) => {
+			const aScore = (a.id === pinnedCommentId ? 2 : 0) + (a.id === acceptedCommentId ? 1 : 0);
+			const bScore = (b.id === pinnedCommentId ? 2 : 0) + (b.id === acceptedCommentId ? 1 : 0);
+			if (aScore !== bScore) return bScore - aScore;
+			const aTime = new Date(a.create_date || 0).getTime();
+			const bTime = new Date(b.create_date || 0).getTime();
+			return commentSort === 'latest' ? bTime - aTime : aTime - bTime;
+		});
+		return list;
+	});
+
+	/** @param {number} commentId */
+	async function togglePinComment(commentId) {
+		if (!post?.id || updatingCommentMeta) return;
+		updatingCommentMeta = true;
+		try {
+			const nextId = pinnedCommentId === commentId ? null : commentId;
+			const res = await updatePostCommentMeta(post.id, { pinned_comment_id: nextId });
+			pinnedCommentId = res.pinned_comment_id;
+			toast.success(nextId ? '📌 댓글이 상단에 고정되었습니다.' : '댓글 고정이 해제되었습니다.');
+		} catch (e) {
+			toast.error('댓글 고정 실패: ' + formatApiError(e));
+		} finally {
+			updatingCommentMeta = false;
+		}
+	}
+
+	/** @param {number} commentId */
+	async function toggleAcceptComment(commentId) {
+		if (!post?.id || updatingCommentMeta) return;
+		updatingCommentMeta = true;
+		try {
+			const nextId = acceptedCommentId === commentId ? null : commentId;
+			const res = await updatePostCommentMeta(post.id, { accepted_comment_id: nextId });
+			acceptedCommentId = res.accepted_comment_id;
+			toast.success(nextId ? '✅ 답변이 채택되었습니다.' : '답변 채택이 해제되었습니다.');
+		} catch (e) {
+			toast.error('답변 채택 실패: ' + formatApiError(e));
+		} finally {
+			updatingCommentMeta = false;
+		}
+	}
 
 	// --- [이미지 미리보기 모달 상태 (PWA 친화적)] ---
 	let previewImages = $state(/** @type {any[]} */ ([]));
@@ -442,6 +502,26 @@
 		</div>
 	{/if}
 
+	<!-- 댓글 정렬 바 -->
+	{#if comments.length > 1}
+		<div class="mb-3 flex items-center justify-end gap-1.5 text-xs">
+			<button
+				type="button"
+				onclick={() => (commentSort = 'oldest')}
+				class="rounded-lg px-2.5 py-1 font-bold transition {commentSort === 'oldest' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
+			>
+				등록순
+			</button>
+			<button
+				type="button"
+				onclick={() => (commentSort = 'latest')}
+				class="rounded-lg px-2.5 py-1 font-bold transition {commentSort === 'latest' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
+			>
+				최신순
+			</button>
+		</div>
+	{/if}
+
 	<!-- 댓글 목록 -->
 	<div class="comment-list space-y-4">
 		{#if loading}
@@ -457,8 +537,8 @@
 			</div>
 		{:else}
 			<!-- 댓글 목록 -->
-			{#each comments as comment (comment.id)}
-				<div class="flex gap-3">
+			{#each sortedComments as comment (comment.id)}
+				<div class="flex gap-3 rounded-2xl p-2 transition {comment.id === acceptedCommentId ? 'border-2 border-emerald-300 bg-emerald-50/50' : comment.id === pinnedCommentId ? 'border-2 border-amber-300 bg-amber-50/50' : ''}">
 					<!-- 아바타 -->
 					<div class="placeholder avatar flex-shrink-0">
 						<div class="h-10 w-10 rounded-full bg-neutral text-neutral-content">
@@ -468,13 +548,39 @@
 					<!-- 내용 -->
 					<div class="flex-1">
 						<div class="mb-1 flex items-center justify-between gap-2">
-							<div class="flex items-center gap-2">
+							<div class="flex flex-wrap items-center gap-2">
 								<span class="text-sm font-bold">{getCommentDisplayName(comment)}</span>
+								{#if comment.id === pinnedCommentId}
+									<span class="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-white">📌 고정</span>
+								{/if}
+								{#if comment.id === acceptedCommentId}
+									<span class="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white">✅ 채택된 답변</span>
+								{/if}
 								<span class="text-xs text-base-content/40">
 									{formatDateTime(comment.create_date)}
 								</span>
 							</div>
-							<div class="flex items-center gap-2 text-xs">
+							<div class="flex flex-wrap items-center gap-2 text-xs">
+								{#if isAdminUser && editingId !== comment.id}
+									<button
+										type="button"
+										disabled={updatingCommentMeta}
+										onclick={() => togglePinComment(comment.id)}
+										class="font-bold text-amber-700 hover:underline disabled:opacity-40"
+									>
+										{comment.id === pinnedCommentId ? '고정해제' : '고정'}
+									</button>
+								{/if}
+								{#if (isPostAuthor || isAdminUser) && editingId !== comment.id}
+									<button
+										type="button"
+										disabled={updatingCommentMeta}
+										onclick={() => toggleAcceptComment(comment.id)}
+										class="font-bold text-emerald-700 hover:underline disabled:opacity-40"
+									>
+										{comment.id === acceptedCommentId ? '채택해제' : '답변채택'}
+									</button>
+								{/if}
 								{#if perm.can_write && editingId !== comment.id}
 									<button
 										type="button"

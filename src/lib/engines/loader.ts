@@ -26,7 +26,9 @@ export const SERVICE_ENGINE_LOADERS: Record<string, ServiceEngineLoader> = {
 	BookmarkEngine: () => import('$lib/engines/BookmarkEngine.svelte'),
 	SubscribeEngine: () => import('$lib/engines/SubscribeEngine.svelte'),
 	ShareEngine: () => import('$lib/engines/ShareEngine.svelte'),
-	ReportEngine: () => import('$lib/engines/ReportEngine.svelte')
+	ReportEngine: () => import('$lib/engines/ReportEngine.svelte'),
+	StatusTrackerEngine: () => import('$lib/engines/StatusTrackerEngine.svelte'),
+	RelatedLinksEngine: () => import('$lib/engines/RelatedLinksEngine.svelte')
 };
 
 /** 관리자 UI 선택용 공식 서비스 엔진 목록 (레거시 별칭 제외) */

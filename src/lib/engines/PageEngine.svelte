@@ -4,6 +4,7 @@
 	 * @description 단일 페이지 컨텐츠를 렌더링하고 관리하는 엔진
 	 */
 	import { page as pageState } from '$app/state';
+	import { browser } from '$app/environment';
 	import { onMount, tick } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { getAuthContext } from '$lib/runes/auth.svelte';
@@ -17,6 +18,8 @@
 	import type { PageItem, PageRevisionItem } from '$lib/api/page';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import SafeHtml from '$lib/components/SafeHtml.svelte';
+	import PrintAssist from '$lib/components/PrintAssist.svelte';
+	import QrCodeCard from '$lib/components/qr/QrCodeCard.svelte';
 	import Icon from '@iconify/svelte';
 
 	const PUBLIC_SERVER_URL = env.PUBLIC_SERVER_URL || '';
@@ -40,12 +43,44 @@
 	let articleBodyEl = $state<HTMLDivElement | null>(null);
 	let tocItems = $state<TocEntry[]>([]);
 
-	// 수정 이력(버전 롤백) 모달 상태
+	// 수정 이력(버전 롤백) · 열람자 현황 · QR 공유 모달 상태
 	let showRevisionsModal = $state(false);
 	let loadingRevisions = $state(false);
 	let restoringRevId = $state<number | null>(null);
 	let revisions = $state<PageRevisionItem[]>([]);
 	let previewRevision = $state<PageRevisionItem | null>(null);
+	let showViewersModal = $state(false);
+	let loadingViewers = $state(false);
+	let viewersList = $state<Array<{ username?: string; real_name?: string; viewed_at?: string; created_at?: string }>>([]);
+	let showPageQrModal = $state(false);
+
+	const pageShareUrl = $derived(
+		browser && page?.slug ? `${window.location.origin}/v1/custom/page/${page.slug}` : ''
+	);
+
+	const expiryInfo = $derived.by(() => {
+		if (!page?.expired_at) return null;
+		const exp = new Date(page.expired_at);
+		if (Number.isNaN(exp.getTime())) return null;
+		const diffMs = exp.getTime() - Date.now();
+		if (diffMs <= 0) return { expired: true, label: `만료됨 (${exp.toLocaleDateString('ko-KR')})` };
+		const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+		return { expired: false, label: `만료까지 D-${days} (${exp.toLocaleDateString('ko-KR')})` };
+	});
+
+	async function openViewersModal() {
+		if (!page?.slug) return;
+		showViewersModal = true;
+		loadingViewers = true;
+		try {
+			const res = await api.adminGetPageViewers(page.slug);
+			viewersList = res?.viewers || [];
+		} catch (e) {
+			toast.error('열람자 이력 조회 실패: ' + formatApiError(e));
+		} finally {
+			loadingViewers = false;
+		}
+	}
 
 	// 편집 폼 데이터
 	let editForm = $state({
@@ -298,6 +333,22 @@
 				</button>
 				<button
 					type="button"
+					onclick={openViewersModal}
+					class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-blue-400 hover:text-blue-700"
+					title="열람자 현황판"
+				>
+					<Icon icon="ph:users-three-bold" class="h-5 w-5" />
+				</button>
+				<button
+					type="button"
+					onclick={() => (showPageQrModal = true)}
+					class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-emerald-400 hover:text-emerald-700"
+					title="페이지 공유 QR 코드"
+				>
+					<Icon icon="ph:qr-code-bold" class="h-5 w-5" />
+				</button>
+				<button
+					type="button"
 					disabled={duplicating}
 					onclick={handleDuplicatePage}
 					class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-50"
@@ -337,12 +388,31 @@
 							<h1 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
 								{page.title}
 							</h1>
-							<div class="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-400">
-								<span class="flex items-center gap-1"><Icon icon="ph:calendar-bold" /> {formatDate(page.published_at)}</span>
-								<span class="flex items-center gap-1"><Icon icon="ph:eye-bold" /> {page.view_count || 0} views</span>
+							<div class="flex flex-wrap items-center justify-between gap-3">
+								<div class="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-400">
+									<span class="flex items-center gap-1"><Icon icon="ph:calendar-bold" /> {formatDate(page.published_at)}</span>
+									<span class="flex items-center gap-1"><Icon icon="ph:eye-bold" /> {page.view_count || 0} views</span>
+								</div>
+								<div class="flex items-center gap-2 print:hidden">
+									<button
+										type="button"
+										onclick={() => (showPageQrModal = true)}
+										class="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700 hover:bg-emerald-100"
+									>
+										<Icon icon="ph:qr-code-bold" class="h-4 w-4" /> QR
+									</button>
+									<PrintAssist title={page.title} subtitle={`/v1/custom/page/${page.slug}`} />
+								</div>
 							</div>
 						</div>
 					</header>
+
+					{#if expiryInfo}
+						<div class="mb-6 flex items-center gap-2 rounded-2xl border-2 px-4 py-3 text-xs font-black {expiryInfo.expired ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-amber-200 bg-amber-50 text-amber-800'}">
+							<Icon icon="ph:hourglass-high-bold" class="h-4 w-4 shrink-0" />
+							<span>{expiryInfo.label}</span>
+						</div>
+					{/if}
 
 					<!-- 📑 자동 목차 (TOC: H1~H3 2개 이상일 때 자동 표시) -->
 					{#if tocItems.length >= 2}
@@ -649,6 +719,81 @@
 						</div>
 					{/each}
 				{/if}
+			</div>
+		</div>
+	</div>
+{/if}
+
+<!-- 👥 열람자 현황판 모달 -->
+{#if showViewersModal}
+	<div class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
+		<div class="flex max-h-[80vh] w-full max-w-lg flex-col rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-2xl">
+			<div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+				<h3 class="flex items-center gap-2 text-base font-black text-slate-900">
+					<Icon icon="ph:users-three-bold" class="text-blue-600" />
+					<span>페이지 열람자 현황 ({viewersList.length}건)</span>
+				</h3>
+				<button type="button" onclick={() => (showViewersModal = false)} class="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100">
+					<Icon icon="ph:x-bold" class="h-5 w-5" />
+				</button>
+			</div>
+			<div class="flex-1 overflow-y-auto space-y-2">
+				{#if loadingViewers}
+					<div class="py-10 text-center text-xs font-bold text-slate-400">열람자 이력을 불러오는 중...</div>
+				{:else if viewersList.length === 0}
+					<div class="py-10 text-center text-xs font-bold text-slate-400">기록된 열람자 이력이 아직 없습니다.</div>
+				{:else}
+					{#each viewersList as v, idx (`${v.username || idx}-${v.viewed_at || v.created_at || idx}`)}
+						<div class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+							<span class="font-black text-slate-800">{v.real_name || v.username || '방문자'}</span>
+							<span class="font-mono text-[11px] font-bold text-slate-500">
+								{v.viewed_at || v.created_at ? new Date(v.viewed_at || v.created_at || '').toLocaleString('ko-KR') : '-'}
+							</span>
+						</div>
+					{/each}
+				{/if}
+			</div>
+		</div>
+	</div>
+{/if}
+
+<!-- 🔲 페이지 공유 QR 코드 모달 -->
+{#if showPageQrModal && page}
+	<div class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
+		<div class="w-full max-w-sm rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+			<div class="flex items-center justify-between border-b border-slate-100 pb-3">
+				<h3 class="flex items-center gap-2 text-base font-black text-slate-900">
+					<Icon icon="ph:qr-code-bold" class="text-emerald-600" />
+					<span>페이지 QR 공유</span>
+				</h3>
+				<button type="button" onclick={() => (showPageQrModal = false)} class="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100">
+					<Icon icon="ph:x-bold" class="h-5 w-5" />
+				</button>
+			</div>
+			<div class="flex justify-center">
+				<QrCodeCard
+					value={pageShareUrl}
+					title={page.title}
+					subtitle="스캔하여 안내 페이지 열기"
+					size={220}
+					centerText="PAGE"
+					downloadName={`page_${page.slug}_qr`}
+				/>
+			</div>
+			<div class="flex items-center gap-2">
+				<input type="text" readonly value={pageShareUrl} class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[11px] font-bold text-slate-600" />
+				<button
+					type="button"
+					onclick={() => {
+						if (navigator.clipboard && pageShareUrl) {
+							navigator.clipboard.writeText(pageShareUrl);
+							toast.success('페이지 주소가 복사되었습니다.');
+						}
+					}}
+					class="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-black text-white hover:bg-blue-600"
+				>
+					복사
+				</button>
 			</div>
 		</div>
 	</div>

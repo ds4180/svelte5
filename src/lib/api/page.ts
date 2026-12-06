@@ -110,3 +110,20 @@ export const adminRestorePageRevision = <T = PageItem>(pageId: number | string, 
  */
 export const adminDuplicatePage = <T = PageItem>(pageId: number | string) =>
 	fastApi<T>('POST', `/api/v1/page/admin/${pageId}/duplicate`, {}, { offline: false });
+
+/**
+ * 10. [Admin] 특정 페이지(slug) 열람자 이력 조회
+ */
+export const adminGetPageViewers = (slug: string, limit = 100) =>
+	fastApi<{
+		slug: string;
+		total_views?: number;
+		unique_viewers?: number;
+		viewers?: Array<{
+			user_id?: number;
+			username?: string;
+			real_name?: string;
+			viewed_at?: string;
+			created_at?: string;
+		}>;
+	}>('GET', `/api/v1/page/admin/viewers/${encodeURIComponent(slug)}`, { limit });

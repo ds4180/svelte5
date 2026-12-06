@@ -52,5 +52,70 @@ export const getBoardExportCsvUrl = (
 export const getSimpleBoardList = () =>
 	fastApi<Array<{ id: number; slug: string; name: string }>>('GET', '/api/v1/admin/boards/list');
 
+export interface PostRevisionItem {
+	id: number;
+	reason: string;
+	title: string;
+	status: string;
+	editor_name: string;
+	content_length: number;
+	content_preview: string;
+	content: string;
+	created_at: string | null;
+}
+
+export const getPostRevisions = (postId: number | string, limit = 20) =>
+	fastApi<{ post_id: number; revisions: PostRevisionItem[] }>(
+		'GET',
+		`/api/v1/board/post/${postId}/revisions`,
+		{ limit }
+	);
+
+export const restorePostRevision = <T = any>(postId: number | string, revId: number | string) =>
+	fastApi<T>('POST', `/api/v1/board/post/${postId}/revisions/${revId}/restore`, {}, { offline: false, silent: true });
+
+export const duplicatePost = <T = any>(postId: number | string) =>
+	fastApi<T>('POST', `/api/v1/board/post/${postId}/duplicate`, {}, { offline: false, silent: true });
+
+export const getPostAttachmentsZipUrl = (postId: number | string) =>
+	`/api/v1/board/post/${postId}/attachments/zip`;
+
+export const updatePostCommentMeta = (
+	postId: number | string,
+	payload: { pinned_comment_id?: number | null; accepted_comment_id?: number | null }
+) => fastApi<{ pinned_comment_id: number | null; accepted_comment_id: number | null }>(
+	'POST',
+	`/api/v1/board/post/${postId}/comment-meta`,
+	payload,
+	{ offline: false, silent: true }
+);
+
+export interface PostTrackerState {
+	status: 'OPEN' | 'IN_PROGRESS' | 'DONE' | 'HOLD' | string;
+	assignee: string;
+	due_date: string;
+	memo: string;
+	updated_by: string;
+	updated_at: string | null;
+}
+
+export const getPostTracker = (postId: number | string) =>
+	fastApi<PostTrackerState>('GET', `/api/v1/board/post/${postId}/tracker`, undefined, { silent: true });
+
+export const upsertPostTracker = (postId: number | string, payload: Partial<PostTrackerState>) =>
+	fastApi<PostTrackerState>('POST', `/api/v1/board/post/${postId}/tracker`, payload, { offline: false, silent: true });
+
+export interface RelatedLinkItem {
+	title: string;
+	url: string;
+	note: string;
+}
+
+export const getPostRelatedLinks = (postId: number | string) =>
+	fastApi<{ links: RelatedLinkItem[] }>('GET', `/api/v1/board/post/${postId}/related-links`, undefined, { silent: true });
+
+export const upsertPostRelatedLinks = (postId: number | string, links: RelatedLinkItem[]) =>
+	fastApi<{ links: RelatedLinkItem[] }>('POST', `/api/v1/board/post/${postId}/related-links`, { links }, { offline: false, silent: true });
+
 // 댓글 API 통합 re-export
 export { getComments, createComment, updateComment, deleteComment } from './comment';

@@ -20,6 +20,7 @@
 	import { FontSize, Color, ResponsiveImage } from '$lib/components/tiptap/textExtensions';
 	import TiptapToolbar from '$lib/components/tiptap/TiptapToolbar.svelte';
 	import TiptapBlockModals, { type BlockModalType } from '$lib/components/tiptap/TiptapBlockModals.svelte';
+	import TiptapExtrasModal, { type ExtrasModalType } from '$lib/components/tiptap/TiptapExtrasModal.svelte';
 	import {
 		ChartNode,
 		CalloutNode,
@@ -90,6 +91,8 @@
 	let showUploadModal = $state(false);
 	let showPersonalPicker = $state(false);
 	let activeBlockModal = $state<BlockModalType>(null);
+	let activeExtrasModal = $state<ExtrasModalType>(null);
+	let isZenMode = $state(false);
 	let editingChartPos = $state<number | null>(null);
 	let isDirectUploading = $state(false);
 	let showHtmlSource = $state(false);
@@ -765,6 +768,45 @@
 		}
 	}
 
+	// 📊 실시간 글자 수 · 단어 수 · 예상 읽기 시간 상태
+	const textStats = $derived.by(() => {
+		const plain = String(content || '')
+			.replace(/<[^>]+>/g, ' ')
+			.replace(/&nbsp;/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
+		const charsWithSpace = plain.length;
+		const charsNoSpace = plain.replace(/\s+/g, '').length;
+		const words = plain ? plain.split(/\s+/).length : 0;
+		const readMinutes = Math.max(1, Math.ceil(charsNoSpace / 450));
+		return { charsWithSpace, charsNoSpace, words, readMinutes };
+	});
+
+	function handleReplaceAllInEditor(findText: string, replaceText: string): number {
+		if (!editor || !findText) return 0;
+		const html = editor.getHTML();
+		let count = 0;
+		const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		const re = new RegExp(escaped, 'g');
+		const nextHtml = html
+			.split(/(<[^>]+>)/g)
+			.map((part) => {
+				if (part.startsWith('<')) return part;
+				const matches = part.match(re);
+				if (matches) count += matches.length;
+				return part.replace(re, replaceText);
+			})
+			.join('');
+		if (count > 0) {
+			editor.commands.setContent(nextHtml, { emitUpdate: true });
+		}
+		return count;
+	}
+
+	async function handleUploadSignatureFile(file: File) {
+		await uploadAndInsertDirect([file]);
+	}
+
 	function tiptapCustomEvents(node: HTMLElement) {
 		const onEditChart = (e: Event) => handleEditChartEvent(e as CustomEvent<any>);
 		const onEditSlider = (e: Event) => handleEditSliderEvent(e as CustomEvent<any>);
@@ -785,7 +827,9 @@
 <div
 	bind:this={wrapperEl}
 	use:tiptapCustomEvents
-	class="tiptap-editor relative flex min-h-[520px] flex-col rounded-2xl border-2 border-slate-200 bg-white shadow-sm transition focus-within:border-blue-600 selection:bg-blue-100"
+	class="tiptap-editor flex flex-col border-2 border-slate-200 bg-white shadow-sm transition focus-within:border-blue-600 selection:bg-blue-100 {isZenMode
+		? 'fixed inset-0 z-[9990] h-screen w-screen rounded-none overflow-y-auto'
+		: 'relative min-h-[520px] rounded-2xl'}"
 >
 	{#if editor}
 		<TiptapToolbar
@@ -796,6 +840,7 @@
 			{showUploadModal}
 			{showPersonalPicker}
 			{showHtmlSource}
+			{isZenMode}
 			{isTableActive}
 			{isCalloutActive}
 			{isImageActive}
@@ -811,6 +856,8 @@
 			onInsertCallout={insertCallout}
 			onInsertDetails={insertDetails}
 			onOpenBlockModal={(type) => (activeBlockModal = type)}
+			onOpenExtrasModal={(type) => (activeExtrasModal = type)}
+			onToggleZenMode={() => (isZenMode = !isZenMode)}
 			onOpenChartModal={openNewChartModal}
 			onOpenSliderModal={openNewSliderModal}
 			onOpenWidgetModal={openNewWidgetModal}
@@ -898,7 +945,28 @@
 			<p class="text-xs font-medium text-slate-400">에디터를 불러오는 중...</p>
 		</div>
 	{/if}
+	<!-- 📊 하단 에디터 상태바 (글자 수 · 단어 수 · 예상 읽기 시간) -->
+	<div class="flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-slate-100 bg-slate-50/80 px-4 py-1.5 text-[11px] font-bold text-slate-400">
+		<div class="flex items-center gap-3">
+			<span>글자 수 {textStats.charsWithSpace.toLocaleString()}자 (공백제외 {textStats.charsNoSpace.toLocaleString()}자)</span>
+			<span>· 단어 {textStats.words.toLocaleString()}개</span>
+			<span>· 예상 읽기 약 {textStats.readMinutes}분</span>
+		</div>
+		{#if isZenMode}
+			<button type="button" onclick={() => (isZenMode = false)} class="rounded-lg bg-slate-900 px-2.5 py-0.5 text-[11px] font-black text-white">
+				집중 모드 닫기
+			</button>
+		{/if}
+	</div>
 </div>
+
+<TiptapExtrasModal
+	bind:activeModal={activeExtrasModal}
+	onInsertHtml={(html) => editor?.chain().focus().insertContent(html).run()}
+	onReplaceAll={handleReplaceAllInEditor}
+	onUploadSignatureFile={handleUploadSignatureFile}
+	onClose={() => (activeExtrasModal = null)}
+/>
 
 <PersonalMediaPickerModal
 	bind:open={showPersonalPicker}

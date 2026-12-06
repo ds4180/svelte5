@@ -16,6 +16,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import PrintAssist from '$lib/components/PrintAssist.svelte';
+	import BoardPostModals from './components/BoardPostModals.svelte';
 	import { clearTiptapDraft } from '$lib/utils/tiptapDraft';
 	import SafeHtml from '$lib/components/SafeHtml.svelte';
 	import ServiceLockNotice from '$lib/components/ServiceLockNotice.svelte';
@@ -60,6 +61,18 @@
 	let keyword = $state('');
 	let selectedCategory = $state('전체');
 	let statusFilter = $state('all');
+	let unreadOnly = $state(false);
+	let mineOnly = $state(false);
+	let dateFrom = $state('');
+	let dateTo = $state('');
+	let showAdvancedFilters = $state(false);
+	let showPostRevisions = $state(false);
+	let showPostQrModal = $state(false);
+	let duplicatingPost = $state(false);
+	/** @type {HTMLDivElement | null} */
+	let postBodyEl = $state(null);
+	/** @type {Array<{ id: string; text: string; level: number }>} */
+	let postTocItems = $state([]);
 	let sort = $state('latest');
 
 	// --- [데이터 상태] ---
@@ -340,7 +353,11 @@
 				keyword: keyword,
 				sort: sort,
 				category: selectedCategory === '전체' ? '' : selectedCategory,
-				status_filter: statusFilter === 'all' ? '' : statusFilter
+				status_filter: statusFilter === 'all' ? '' : statusFilter,
+				unread_only: unreadOnly ? 'true' : '',
+				mine_only: mineOnly ? 'true' : '',
+				date_from: dateFrom,
+				date_to: dateTo
 			});
 
 			if (data?.app_info) {
@@ -379,8 +396,53 @@
 		...ALL_POST_META_KEYS,
 		'allow_groups',
 		'deny_groups',
-		'attachments'
+		'attachments',
+		'pinned_comment_id',
+		'accepted_comment_id'
 	]);
+
+	// 긴 게시글 H1~H3 자동 목차(TOC) 추출
+	$effect(() => {
+		const htmlStr = post?.content;
+		if (mode !== 'view' || !htmlStr || !postBodyEl) {
+			postTocItems = [];
+			return;
+		}
+		let cancelled = false;
+		setTimeout(() => {
+			if (cancelled || !postBodyEl) return;
+			const headings = Array.from(postBodyEl.querySelectorAll('h1, h2, h3'));
+			/** @type {Array<{ id: string; text: string; level: number }>} */
+			const items = [];
+			headings.forEach((h, idx) => {
+				const text = (h.textContent || '').trim();
+				if (!text) return;
+				const id = h.id || `post-toc-${idx}`;
+				h.id = id;
+				/** @type {HTMLElement} */ (h).style.scrollMarginTop = '96px';
+				items.push({ id, text, level: Number(h.tagName.slice(1)) || 2 });
+			});
+			postTocItems = items;
+		}, 100);
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	async function handleDuplicatePost() {
+		if (!post?.id || duplicatingPost) return;
+		if (!confirm('이 게시글을 임시저장(DRAFT) 복사본으로 복제하시겠습니까?')) return;
+		duplicatingPost = true;
+		try {
+			const dup = await api.duplicatePost(post.id);
+			toast.success('복사본이 생성되었습니다. 편집 화면으로 이동합니다.');
+			await goto(`/v1/app/board/${boardSlug}/${dup.id}/edit`, { invalidateAll: true });
+		} catch (e) {
+			toast.error('복제 실패: ' + formatApiError(e));
+		} finally {
+			duplicatingPost = false;
+		}
+	}
 
 	/** 상세 화면에 표시할 사용자 정의 커스텀 필드 목록 (시스템 메타 키 제외 + 한글 라벨 매핑) */
 	let visibleCustomFields = $derived.by(() => {
@@ -755,6 +817,87 @@
 
 						<SearchFilterBar bind:keyword bind:sort bind:pageSize {total} onSearch={handleSearch} />
 
+						<!-- 🔎 고급 필터 바 (안 읽은 글 / 내 글 / 작성 기간) -->
+						<div class="flex flex-wrap items-center gap-2 text-xs">
+							{#if auth.user}
+								<button
+									type="button"
+									onclick={() => {
+										unreadOnly = !unreadOnly;
+										currentPage = 1;
+										loadData(true);
+									}}
+									class="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 font-bold transition {unreadOnly
+										? 'border-blue-600 bg-blue-600 text-white'
+										: 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+								>
+									<Icon icon="ph:eye-slash-bold" class="h-3.5 w-3.5" />
+									<span>안 읽은 글만</span>
+								</button>
+								<button
+									type="button"
+									onclick={() => {
+										mineOnly = !mineOnly;
+										currentPage = 1;
+										loadData(true);
+									}}
+									class="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 font-bold transition {mineOnly
+										? 'border-slate-900 bg-slate-900 text-white'
+										: 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+								>
+									<Icon icon="ph:user-bold" class="h-3.5 w-3.5" />
+									<span>내가 쓴 글</span>
+								</button>
+							{/if}
+							<button
+								type="button"
+								onclick={() => (showAdvancedFilters = !showAdvancedFilters)}
+								class="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 font-bold transition {showAdvancedFilters || dateFrom || dateTo
+									? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+									: 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+							>
+								<Icon icon="ph:calendar-blank-bold" class="h-3.5 w-3.5" />
+								<span>기간 필터</span>
+							</button>
+							{#if showAdvancedFilters || dateFrom || dateTo}
+								<div class="flex flex-wrap items-center gap-1.5">
+									<input
+										type="date"
+										bind:value={dateFrom}
+										onchange={() => {
+											currentPage = 1;
+											loadData(true);
+										}}
+										class="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700"
+									/>
+									<span class="text-slate-400">~</span>
+									<input
+										type="date"
+										bind:value={dateTo}
+										onchange={() => {
+											currentPage = 1;
+											loadData(true);
+										}}
+										class="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700"
+									/>
+									{#if dateFrom || dateTo}
+										<button
+											type="button"
+											onclick={() => {
+												dateFrom = '';
+												dateTo = '';
+												currentPage = 1;
+												loadData(true);
+											}}
+											class="rounded-lg px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50"
+										>
+											초기화
+										</button>
+									{/if}
+								</div>
+							{/if}
+						</div>
+
 						{#if bulkMode && isBoardAdmin && posts.length > 0}
 							<div class="rounded-2xl border-2 border-slate-900 bg-slate-50 p-4 shadow-sm space-y-3">
 								<div class="flex flex-wrap items-center justify-between gap-2">
@@ -973,10 +1116,35 @@
 								</header>
 
 								<!-- 📄 본문 콘텐츠 -->
-								<SafeHtml
-									html={post.content}
-									class="prose max-w-none pt-8 text-base leading-relaxed text-slate-800 prose-slate"
-								/>
+								<!-- 📑 긴 게시글 자동 목차 (H1~H3 2개 이상) -->
+								{#if postTocItems.length >= 2}
+									<nav class="mt-6 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 print:hidden" aria-label="게시글 목차">
+										<div class="mb-2 flex items-center gap-1.5 text-xs font-black text-slate-700">
+											<Icon icon="ph:list-bullets-bold" class="text-blue-600" />
+											<span>본문 목차 ({postTocItems.length})</span>
+										</div>
+										<ul class="space-y-1">
+											{#each postTocItems as item (item.id)}
+												<li style:padding-left="{(item.level - 1) * 14}px">
+													<button
+														type="button"
+														onclick={() => document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+														class="text-left text-xs font-bold text-slate-600 hover:text-blue-600"
+													>
+														· {item.text}
+													</button>
+												</li>
+											{/each}
+										</ul>
+									</nav>
+								{/if}
+
+								<div bind:this={postBodyEl}>
+									<SafeHtml
+										html={post.content}
+										class="prose max-w-none pt-8 text-base leading-relaxed text-slate-800 prose-slate"
+									/>
+								</div>
 
 								{#if viewMeta.ctaUrl}
 									<div class="mt-6">
@@ -1013,7 +1181,39 @@
 									class="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-6"
 								>
 									<div class="flex flex-wrap gap-2">
+										<button
+											type="button"
+											onclick={() => (showPostQrModal = true)}
+											class="inline-flex items-center gap-1.5 rounded-xl border-2 border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-black text-emerald-700 transition hover:bg-emerald-100"
+										>
+											<Icon icon="ph:qr-code-bold" class="h-4 w-4" /> QR 공유
+										</button>
+										<a
+											href={api.getPostAttachmentsZipUrl(post.id)}
+											download
+											class="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+											title="게시글 첨부파일 일괄 ZIP 다운로드"
+										>
+											<Icon icon="ph:file-zip-bold" class="h-4 w-4 text-amber-600" /> 첨부 ZIP
+										</a>
+										{#if canWrite}
+											<button
+												type="button"
+												disabled={duplicatingPost}
+												onclick={handleDuplicatePost}
+												class="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+											>
+												<Icon icon="ph:copy-bold" class="h-4 w-4" /> 복제
+											</button>
+										{/if}
 										{#if canModifyPost}
+											<button
+												type="button"
+												onclick={() => (showPostRevisions = true)}
+												class="inline-flex items-center gap-1.5 rounded-xl border-2 border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-black text-indigo-700 transition hover:bg-indigo-100"
+											>
+												<Icon icon="ph:clock-counter-clockwise-bold" class="h-4 w-4" /> 수정 이력
+											</button>
 											<button
 												class="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
 												onclick={goToEdit}
@@ -1083,6 +1283,15 @@
 								instanceId={postId}
 								accessLevel={Number(board?.min_read_rank ?? 0) === 0 ? 'PUBLIC' : 'PROTECTED'}
 								{boardSlug}
+							/>
+
+							<BoardPostModals
+								postId={post.id}
+								postTitle={post.title || ''}
+								{boardSlug}
+								bind:showRevisions={showPostRevisions}
+								bind:showQrModal={showPostQrModal}
+								onRestored={() => loadData(true)}
 							/>
 						</article>
 					{/if}
