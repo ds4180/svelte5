@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (app)/v1/admin/route_master/+page.svelte
 	 * @description 노선 마스터 관리 (서비스 앱형 3단계 구조)
@@ -21,11 +21,16 @@
 	import { formatDate } from '$lib/utils';
 	import { formatApiError } from '$lib/utils/error';
 	import Icon from '@iconify/svelte';
+	import RouteDefinitionTab from './components/RouteDefinitionTab.svelte';
+	import RouteDefinitionModal, { type RouteFormData } from './components/RouteDefinitionModal.svelte';
+	import RosterHistoryTab from './components/RosterHistoryTab.svelte';
+	import type { AppendRosterFormData } from './components/RosterAppendForm.svelte';
+	import RouteSegmentsTab from './components/RouteSegmentsTab.svelte';
 
-	let routeMasters = $state(/** @type {any[]} */ ([]));
-	let allSegments = $state(/** @type {any[]} */ ([]));
+	let routeMasters = $state<any[]>([]);
+	let allSegments = $state<any[]>([]);
 	let loading = $state(true);
-	let activeTab = $state(/** @type {'routes' | 'rosters' | 'segments'} */ ('routes'));
+	let activeTab = $state<'routes' | 'rosters' | 'segments'>('routes');
 
 	// 선택된 노선명 (탭 2, 탭 3 공통 기준)
 	let selectedRouteName = $state('');
@@ -34,8 +39,8 @@
 	let routeSearch = $state('');
 	let filterType = $state('ALL'); // ALL | REGULAR | TEMPORARY
 	let showRouteModal = $state(false);
-	let editingRouteMasterId = $state(/** @type {number | null} */ (null));
-	let routeForm = $state({
+	let editingRouteMasterId = $state<number | null>(null);
+	let routeForm = $state<RouteFormData>({
 		route_name: '',
 		route_type: 'REGULAR',
 		start_date: new Date().toISOString().slice(0, 10),
@@ -45,11 +50,8 @@
 	});
 
 	// 탭 2: 로번 생성 (Append-Only) 상태
-	let rosterDateFilter = $state(''); // 특정 날짜 기준 활성 로번 확인용
-	let rosterScopeFilter = $state(/** @type {'ALL' | 'PAST' | 'ACTIVE' | 'FUTURE'} */ ('ALL'));
-	let inspectingVersionId = $state(/** @type {number | null} */ (null));
 	let showAppendForm = $state(false);
-	let appendForm = $state({
+	let appendForm = $state<AppendRosterFormData>({
 		route_type: 'REGULAR',
 		start_date: new Date().toISOString().slice(0, 10),
 		end_date: '',
@@ -58,17 +60,16 @@
 		version: '',
 		is_regular_duty: false
 	});
-	let appendTimetables = $state(/** @type {any[]} */ ([]));
+	let appendTimetables = $state<any[]>([]);
 	let appending = $state(false);
 
 	// 탭 3: 구간 시간 입력 상태
-	let segmentRows = $state(/** @type {any[]} */ ([]));
+	let segmentRows = $state<any[]>([]);
 	let savingSegments = $state(false);
 
 	// --- [파생 상태] ---
 	const uniqueRoutes = $derived.by(() => {
-		/** @type {Record<string, any[]>} */
-		const grouped = {};
+		const grouped: Record<string, any[]> = {};
 		for (const m of routeMasters) {
 			if (!grouped[m.route_name]) grouped[m.route_name] = [];
 			grouped[m.route_name].push(m);
@@ -107,30 +108,6 @@
 			}
 			return true;
 		})
-	);
-
-	const selectedRouteVersions = $derived.by(() => {
-		const today = new Date().toISOString().slice(0, 10);
-		const list = routeMasters
-			.filter((m) => m.route_name === selectedRouteName)
-			.sort((a, b) => (b.start_date || '').localeCompare(a.start_date || '') || b.id - a.id);
-
-		return list.filter((v) => {
-			if (rosterDateFilter) {
-				const okStart = v.start_date <= rosterDateFilter;
-				const okEnd = !v.end_date || v.end_date >= rosterDateFilter;
-				if (!(okStart && okEnd)) return false;
-			}
-			if (rosterScopeFilter === 'PAST') return Boolean(v.end_date && v.end_date < today);
-			if (rosterScopeFilter === 'FUTURE') return Boolean(v.start_date > today);
-			if (rosterScopeFilter === 'ACTIVE')
-				return v.start_date <= today && (!v.end_date || v.end_date >= today);
-			return true;
-		});
-	});
-
-	const totalSegmentMinutes = $derived(
-		segmentRows.reduce((acc, s) => acc + Math.max(0, Number(s.duration_min) || 0), 0)
 	);
 
 	// --- [로번 행 수 동기화] ---
@@ -193,18 +170,8 @@
 
 	onMount(loadAll);
 
-	/** @param {string} val */
-	function format24hTime(val) {
-		const digits = String(val || '')
-			.replace(/\D/g, '')
-			.slice(0, 4);
-		if (digits.length <= 2) return digits;
-		return `${digits.slice(0, 2)}:${digits.slice(2)}`;
-	}
-
 	// --- [탭 1: 노선 정의 CRUD] ---
-	/** @param {any} routeObj */
-	function openRouteModal(routeObj = null) {
+	function openRouteModal(routeObj: any = null) {
 		if (routeObj) {
 			editingRouteMasterId = routeObj.active_version?.id || null;
 			routeForm = {
@@ -278,8 +245,7 @@
 	}
 
 	// --- [탭 2: Append-Only 로번 생성] ---
-	/** @param {any} sourceVersion */
-	function openAppendRoster(sourceVersion = null) {
+	function openAppendRoster(sourceVersion: any = null) {
 		const base =
 			sourceVersion ||
 			uniqueRoutes.find((r) => r.route_name === selectedRouteName)?.active_version ||
@@ -295,7 +261,7 @@
 			is_regular_duty: Boolean(base?.is_regular_duty)
 		};
 		if (base?.timetables && base.timetables.length > 0) {
-			appendTimetables = base.timetables.map((/** @type {any} */ t) => ({
+			appendTimetables = base.timetables.map((t: any) => ({
 				seq: t.seq,
 				start_time: t.start_time || '06:00',
 				end_time: t.end_time || '22:00',
@@ -352,24 +318,17 @@
 		}
 	}
 
-	/** @param {any} v */
-	function isFutureVersion(v) {
+	function isFutureVersion(v: any): boolean {
 		const today = formatDate(new Date());
 		return Boolean(v?.start_date && String(v.start_date).slice(0, 10) > today);
 	}
 
-	/** @param {any} v */
-	async function handleDeleteRosterVersion(v) {
+	async function handleDeleteRosterVersion(v: any) {
 		if (!isFutureVersion(v)) {
 			toast.warning('이미 적용되었거나 지난 로번은 과거 배차 이력 보존을 위해 삭제할 수 없습니다.');
 			return;
 		}
-		if (
-			!confirm(
-				'미래 적용 예정인 이 로번 버전을 삭제하시겠습니까?'
-			)
-		)
-			return;
+		if (!confirm('미래 적용 예정인 이 로번 버전을 삭제하시겠습니까?')) return;
 		try {
 			await adminDeleteRouteMaster(v.id);
 			toast.success('미래 적용 로번 버전이 삭제되었습니다.');
@@ -380,40 +339,6 @@
 	}
 
 	// --- [탭 3: 구간 시간 관리] ---
-	function addSegmentRow() {
-		const nextSeq = segmentRows.length + 1;
-		const prevEnd = segmentRows[segmentRows.length - 1]?.end_stop || '';
-		segmentRows = [
-			...segmentRows,
-			{
-				seq: nextSeq,
-				segment_name: prevEnd ? `${prevEnd} → ` : `구간 ${nextSeq}`,
-				start_stop: prevEnd,
-				end_stop: '',
-				duration_min: 10,
-				distance_km: '',
-				memo: ''
-			}
-		];
-	}
-
-	/**
-	 * @param {number} idx
-	 * @param {number} delta
-	 */
-	function moveSegmentRow(idx, delta) {
-		const next = [...segmentRows];
-		const target = idx + delta;
-		if (target < 0 || target >= next.length) return;
-		[next[idx], next[target]] = [next[target], next[idx]];
-		segmentRows = next.map((s, i) => ({ ...s, seq: i + 1 }));
-	}
-
-	/** @param {number} idx */
-	function removeSegmentRow(idx) {
-		segmentRows = segmentRows.filter((_, i) => i !== idx).map((s, i) => ({ ...s, seq: i + 1 }));
-	}
-
 	async function handleSaveSegments() {
 		if (!selectedRouteName) {
 			toast.warning('노선을 선택하세요.');
@@ -444,16 +369,6 @@
 		} finally {
 			savingSegments = false;
 		}
-	}
-
-	/** @param {any} v */
-	function getVersionBadge(v) {
-		const today = new Date().toISOString().slice(0, 10);
-		if (v.end_date && v.end_date < today)
-			return { label: '과거 이력', cls: 'bg-slate-100 text-slate-500 border-slate-200' };
-		if (v.start_date > today)
-			return { label: '미래 예정', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
-		return { label: '현재 적용중', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
 	}
 </script>
 
@@ -623,730 +538,50 @@
 			></div>
 		</div>
 	{:else if activeTab === 'routes'}
-		<!-- [탭 1] 노선 정의 -->
-		<div class="space-y-4">
-			<div
-				class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
-			>
-				<div class="flex flex-wrap items-center gap-2">
-					<input
-						type="text"
-						bind:value={routeSearch}
-						placeholder="노선명 검색..."
-						class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold focus:border-blue-500 focus:bg-white focus:outline-none"
-					/>
-					<select
-						bind:value={filterType}
-						class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"
-					>
-						<option value="ALL">전체 유형</option>
-						<option value="REGULAR">정규 노선</option>
-						<option value="TEMPORARY">임시 노선</option>
-					</select>
-				</div>
-				<button
-					type="button"
-					onclick={() => openRouteModal()}
-					class="inline-flex items-center gap-1.5 rounded-2xl bg-blue-600 px-5 py-2.5 text-xs font-black text-white shadow-sm hover:bg-blue-700"
-				>
-					<Icon icon="ph:plus-bold" />
-					<span>새 노선 정의</span>
-				</button>
-			</div>
-
-			<div class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-				{#each filteredRoutes as r (r.route_name)}
-					<div
-						class="flex flex-col justify-between rounded-2xl border-2 border-slate-200 bg-white p-6 shadow-sm transition hover:border-blue-400"
-					>
-						<div>
-							<div class="mb-3 flex items-start justify-between">
-								<span
-									class="rounded-lg border px-2.5 py-0.5 text-[10px] font-black {r.route_type ===
-									'REGULAR'
-										? 'border-blue-200 bg-blue-50 text-blue-700'
-										: 'border-amber-200 bg-amber-50 text-amber-700'}"
-								>
-									{r.route_type === 'REGULAR' ? '정규노선' : '임시노선'}
-								</span>
-								<button
-									type="button"
-									onclick={() => openRouteModal(r)}
-									class="rounded-lg px-2.5 py-1 text-xs font-bold text-blue-600 hover:bg-blue-50"
-								>
-									수정
-								</button>
-							</div>
-							<h3 class="text-2xl font-black tracking-tight text-slate-900">{r.route_name}</h3>
-							<div class="mt-3 flex flex-wrap gap-2 text-xs font-bold text-slate-500">
-								<span class="rounded-lg bg-slate-100 px-2.5 py-1"
-									>현재 차량 {r.active_version?.vehicle_count || 0}대</span
-								>
-								<span class="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-700"
-									>로번 이력 {r.version_count}건</span
-								>
-								<span class="rounded-lg bg-amber-50 px-2.5 py-1 text-amber-700"
-									>구간 {r.segment_count}개</span
-								>
-							</div>
-						</div>
-						<div
-							class="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs font-black"
-						>
-							<button
-								type="button"
-								onclick={() => {
-									selectedRouteName = r.route_name;
-									activeTab = 'rosters';
-								}}
-								class="text-emerald-600 hover:underline"
-							>
-								로번 이력 관리 →
-							</button>
-							<button
-								type="button"
-								onclick={() => {
-									selectedRouteName = r.route_name;
-									activeTab = 'segments';
-								}}
-								class="text-amber-600 hover:underline"
-							>
-								구간 시간 입력 →
-							</button>
-						</div>
-					</div>
-				{/each}
-			</div>
-		</div>
+		<RouteDefinitionTab
+			routes={filteredRoutes}
+			bind:routeSearch
+			bind:filterType
+			onCreate={() => openRouteModal()}
+			onEdit={(r) => openRouteModal(r)}
+			onManageRosters={(routeName) => {
+				selectedRouteName = routeName;
+				activeTab = 'rosters';
+			}}
+			onManageSegments={(routeName) => {
+				selectedRouteName = routeName;
+				activeTab = 'segments';
+			}}
+		/>
 	{:else if activeTab === 'rosters'}
-		<!-- [탭 2] 로번 생성 (Append-Only 날짜별 과거·현재·미래 이력) -->
-		<div class="space-y-5">
-			<div
-				class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
-			>
-				<div class="flex flex-wrap items-center gap-2.5">
-					<label for="roster-route-select" class="text-xs font-black text-slate-700"
-						>대상 노선:</label
-					>
-					<select
-						id="roster-route-select"
-						bind:value={selectedRouteName}
-						class="rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-black text-slate-900"
-					>
-						{#each uniqueRoutes as r}
-							<option value={r.route_name}>{r.route_name} ({r.version_count}개 버전)</option>
-						{/each}
-					</select>
-
-					<div class="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
-						{#each [['ALL', '전체'], ['PAST', '과거'], ['ACTIVE', '현재'], ['FUTURE', '미래']] as [val, label]}
-							<button
-								type="button"
-								onclick={() => (rosterScopeFilter = /** @type {any} */ (val))}
-								class="rounded-lg px-2.5 py-1 text-[11px] font-black transition {rosterScopeFilter ===
-								val
-									? 'bg-emerald-600 text-white'
-									: 'text-slate-600 hover:bg-white'}"
-							>
-								{label}
-							</button>
-						{/each}
-					</div>
-
-					<input
-						type="date"
-						bind:value={rosterDateFilter}
-						title="특정 날짜 기준 적용 로번 필터"
-						class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700"
-					/>
-					{#if rosterDateFilter}
-						<button
-							type="button"
-							onclick={() => (rosterDateFilter = '')}
-							class="text-xs font-bold text-rose-500 hover:underline"
-						>
-							날짜 초기화
-						</button>
-					{/if}
-				</div>
-
-				<button
-					type="button"
-					onclick={() => openAppendRoster()}
-					class="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-black text-white shadow-sm hover:bg-emerald-700"
-				>
-					<Icon icon="ph:plus-bold" />
-					<span>새 로번 버전 추가 (Append-Only)</span>
-				</button>
-			</div>
-
-			{#if showAppendForm}
-				<div class="space-y-4 rounded-3xl border-2 border-emerald-300 bg-white p-6 shadow-md">
-					<div class="flex items-center justify-between border-b border-slate-100 pb-3">
-						<div>
-							<h3 class="text-base font-black text-slate-900">
-								[{selectedRouteName}] 새 로번 버전 추가 (Append-Only)
-							</h3>
-							<p class="text-[11px] text-slate-500">
-								기존 과거·미래 버전은 삭제되지 않으며, 겹치는 직전 버전의 종료일이 시작일 전날로
-								자동 마감됩니다.
-							</p>
-						</div>
-						<button
-							type="button"
-							onclick={() => (showAppendForm = false)}
-							class="text-xs font-bold text-slate-400 hover:text-slate-700"
-						>
-							닫기
-						</button>
-					</div>
-
-					<div class="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-						<div>
-							<label for="app-start-date" class="mb-1 block text-[11px] font-black text-slate-700"
-								>적용 시작일 *</label
-							>
-							<input
-								id="app-start-date"
-								type="date"
-								bind:value={appendForm.start_date}
-								class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold"
-							/>
-						</div>
-						<div>
-							<label for="app-end-date" class="mb-1 block text-[11px] font-black text-slate-700"
-								>적용 종료일 (선택)</label
-							>
-							<input
-								id="app-end-date"
-								type="date"
-								bind:value={appendForm.end_date}
-								class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold"
-							/>
-						</div>
-						<div>
-							<label
-								for="app-vehicle-count"
-								class="mb-1 block text-[11px] font-black text-slate-700">배차 로번 수</label
-							>
-							<input
-								id="app-vehicle-count"
-								type="number"
-								min="1"
-								max="50"
-								bind:value={appendForm.vehicle_count}
-								class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold"
-							/>
-						</div>
-						<div>
-							<label for="app-start-turn" class="mb-1 block text-[11px] font-black text-slate-700"
-								>시작 로번 (표 맨 위)</label
-							>
-							<input
-								id="app-start-turn"
-								type="number"
-								min="1"
-								max={Math.max(1, Number(appendForm.vehicle_count) || 50)}
-								bind:value={appendForm.start_turn_seq}
-								class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold"
-							/>
-						</div>
-						<div>
-							<label for="app-version" class="mb-1 block text-[11px] font-black text-slate-700"
-								>버전명 (비우면 자동)</label
-							>
-							<input
-								id="app-version"
-								type="text"
-								bind:value={appendForm.version}
-								placeholder="예: v2, 2026-하계"
-								class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold"
-							/>
-						</div>
-						<div class="flex items-end pb-2">
-							<label
-								class="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700"
-							>
-								<input
-									type="checkbox"
-									bind:checked={appendForm.is_regular_duty}
-									class="h-4 w-4 rounded border-slate-300 text-emerald-600"
-								/>
-								<span>당연 근무</span>
-							</label>
-						</div>
-					</div>
-
-					<div class="overflow-x-auto rounded-2xl border border-slate-200">
-						<table class="w-full text-left text-xs">
-							<thead
-								class="border-b border-slate-200 bg-slate-50 text-[11px] font-black text-slate-500"
-							>
-								<tr>
-									<th class="px-3 py-2.5">로번</th>
-									<th class="px-3 py-2.5">시작(24H)</th>
-									<th class="px-3 py-2.5">종료(24H)</th>
-									<th class="px-3 py-2.5">기점</th>
-									<th class="px-3 py-2.5">종점</th>
-									<th class="px-3 py-2.5">출고/입고 차고지</th>
-									<th class="px-3 py-2.5 text-center">당연 근무</th>
-								</tr>
-							</thead>
-							<tbody class="divide-y divide-slate-100">
-								{#each appendTimetables as row, idx}
-									<tr>
-										<td class="px-3 py-2 font-black text-slate-800">{idx + 1}로번</td>
-										<td class="px-3 py-2">
-											<input
-												type="text"
-												value={row.start_time}
-												oninput={(e) => (row.start_time = format24hTime(e.currentTarget.value))}
-												class="w-20 rounded-lg border border-slate-200 px-2 py-1 font-mono text-xs font-bold"
-											/>
-										</td>
-										<td class="px-3 py-2">
-											<input
-												type="text"
-												value={row.end_time}
-												oninput={(e) => (row.end_time = format24hTime(e.currentTarget.value))}
-												class="w-20 rounded-lg border border-slate-200 px-2 py-1 font-mono text-xs font-bold"
-											/>
-										</td>
-										<td class="px-3 py-2">
-											<input
-												type="text"
-												bind:value={row.start_location}
-												class="w-28 rounded-lg border border-slate-200 px-2 py-1 text-xs"
-											/>
-										</td>
-										<td class="px-3 py-2">
-											<input
-												type="text"
-												bind:value={row.end_location}
-												class="w-28 rounded-lg border border-slate-200 px-2 py-1 text-xs"
-											/>
-										</td>
-										<td class="flex gap-1 px-3 py-2">
-											<input
-												type="text"
-												bind:value={row.start_garage}
-												placeholder="출고"
-												class="w-16 rounded-lg border border-slate-200 px-2 py-1 text-xs"
-											/>
-											<input
-												type="text"
-												bind:value={row.end_garage}
-												placeholder="입고"
-												class="w-16 rounded-lg border border-slate-200 px-2 py-1 text-xs"
-											/>
-										</td>
-										<td class="px-3 py-2 text-center">
-											<input
-												type="checkbox"
-												bind:checked={row.is_regular_duty}
-												class="h-4 w-4 rounded border-slate-300 text-emerald-600"
-												aria-label={`${idx + 1}로번 당연 근무`}
-											/>
-										</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					</div>
-
-					<div class="flex justify-end gap-2">
-						<button
-							type="button"
-							onclick={() => (showAppendForm = false)}
-							class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600"
-						>
-							취소
-						</button>
-						<button
-							type="button"
-							disabled={appending}
-							onclick={handleAppendRoster}
-							class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-50"
-						>
-							{appending ? '저장 중...' : 'Append-Only 로번 등록'}
-						</button>
-					</div>
-				</div>
-			{/if}
-
-			<!-- 날짜별 이력 타임라인 -->
-			<div class="space-y-3">
-				{#if selectedRouteVersions.length === 0}
-					<div
-						class="rounded-2xl border-2 border-dashed border-slate-200 bg-white py-12 text-center text-xs font-bold text-slate-400"
-					>
-						조건에 해당하는 로번 이력이 없습니다.
-					</div>
-				{:else}
-					{#each selectedRouteVersions as v (v.id)}
-						{@const badge = getVersionBadge(v)}
-						<div class="rounded-2xl border-2 border-slate-200 bg-white p-5 shadow-xs">
-							<div class="flex flex-wrap items-center justify-between gap-3">
-								<div class="flex flex-wrap items-center gap-2.5">
-									<span class="rounded-lg border px-2.5 py-0.5 text-[11px] font-black {badge.cls}"
-										>{badge.label}</span
-									>
-									<span class="font-mono text-sm font-black text-slate-900">{v.version}</span>
-									<span class="text-xs font-bold text-slate-600">
-										{v.start_date} ~ {v.end_date || '진행중 (종료일 없음)'}
-									</span>
-									<span
-										class="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600"
-									>
-										로번 {v.vehicle_count}대 ({v.timetables?.length || 0}행)
-									</span>
-								</div>
-								<div class="flex items-center gap-2">
-									<button
-										type="button"
-										onclick={() =>
-											(inspectingVersionId = inspectingVersionId === v.id ? null : v.id)}
-										class="rounded-lg border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
-									>
-										{inspectingVersionId === v.id ? '시간표 접기' : '시간표 보기'}
-									</button>
-									<button
-										type="button"
-										onclick={() => openAppendRoster(v)}
-										class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
-									>
-										이 버전 복사 → 새 버전
-									</button>
-									{#if isFutureVersion(v)}
-										<button
-											type="button"
-											onclick={() => handleDeleteRosterVersion(v)}
-											class="rounded-lg px-2.5 py-1 text-xs font-bold text-rose-500 hover:bg-rose-50"
-										>
-											삭제
-										</button>
-									{:else}
-										<span
-											title="적용일이 시작되었거나 지난 로번은 과거 배차 이력 참조를 위해 삭제할 수 없습니다"
-											class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-400"
-										>
-											이력 보관
-										</span>
-									{/if}
-								</div>
-							</div>
-
-							{#if inspectingVersionId === v.id}
-								<div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-									<table class="w-full text-left text-xs">
-										<thead
-											class="border-b border-slate-200 bg-slate-50 text-[11px] font-black text-slate-500"
-										>
-											<tr>
-												<th class="px-3 py-2">순번</th>
-												<th class="px-3 py-2">운행 시간</th>
-												<th class="px-3 py-2">기점 → 종점</th>
-												<th class="px-3 py-2">차고지 (출고/입고)</th>
-												<th class="px-3 py-2 text-center">당연 근무</th>
-											</tr>
-										</thead>
-										<tbody class="divide-y divide-slate-100">
-											{#each v.timetables || [] as tt}
-												<tr>
-													<td class="px-3 py-2 font-black">{tt.seq}로번</td>
-													<td class="px-3 py-2 font-mono font-bold text-blue-700"
-														>{tt.start_time} ~ {tt.end_time}</td
-													>
-													<td class="px-3 py-2">{tt.start_location} → {tt.end_location}</td>
-													<td class="px-3 py-2 text-slate-500"
-														>{tt.start_garage || '-'} / {tt.end_garage || '-'}</td
-													>
-													<td class="px-3 py-2 text-center">
-														{#if tt.is_regular_duty}
-															<span
-																class="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700"
-																>당연 근무</span
-															>
-														{:else}
-															<span class="text-[10px] font-bold text-slate-400">일반</span>
-														{/if}
-													</td>
-												</tr>
-											{/each}
-										</tbody>
-									</table>
-								</div>
-							{/if}
-						</div>
-					{/each}
-				{/if}
-			</div>
-		</div>
+		<RosterHistoryTab
+			{uniqueRoutes}
+			{routeMasters}
+			bind:selectedRouteName
+			bind:showAppendForm
+			bind:appendForm
+			bind:appendTimetables
+			{appending}
+			onOpenAppend={openAppendRoster}
+			onSubmitAppend={handleAppendRoster}
+			onDeleteVersion={handleDeleteRosterVersion}
+			{isFutureVersion}
+		/>
 	{:else}
-		<!-- [탭 3] 구간 시간 입력 -->
-		<div class="space-y-4">
-			<div
-				class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
-			>
-				<div class="flex flex-wrap items-center gap-3">
-					<label for="seg-route-select" class="text-xs font-black text-slate-700">대상 노선:</label>
-					<select
-						id="seg-route-select"
-						bind:value={selectedRouteName}
-						class="rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-black text-slate-900"
-					>
-						{#each uniqueRoutes as r}
-							<option value={r.route_name}>{r.route_name}</option>
-						{/each}
-					</select>
-					<span
-						class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-black text-amber-800"
-					>
-						총 소요시간: {totalSegmentMinutes}분 ({Math.floor(totalSegmentMinutes / 60)}시간 {totalSegmentMinutes %
-							60}분)
-					</span>
-				</div>
-				<div class="flex items-center gap-2">
-					<button
-						type="button"
-						onclick={addSegmentRow}
-						class="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-300 bg-white px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
-					>
-						<Icon icon="ph:plus-bold" />
-						<span>구간 추가</span>
-					</button>
-					<button
-						type="button"
-						disabled={savingSegments}
-						onclick={handleSaveSegments}
-						class="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-5 py-2 text-xs font-black text-white shadow-sm hover:bg-amber-700 disabled:opacity-50"
-					>
-						<Icon icon="ph:floppy-disk-bold" />
-						<span>{savingSegments ? '저장 중...' : '구간 시간 저장'}</span>
-					</button>
-				</div>
-			</div>
-
-			<div class="overflow-x-auto rounded-2xl border-2 border-slate-200 bg-white">
-				{#if segmentRows.length === 0}
-					<div class="py-12 text-center text-xs font-bold text-slate-400">
-						등록된 구간이 없습니다. `구간 추가` 버튼을 눌러 노선의 구간별 소요시간을 입력하세요.
-					</div>
-				{:else}
-					<table class="w-full text-left text-xs">
-						<thead
-							class="border-b border-slate-200 bg-slate-50 text-[11px] font-black text-slate-500"
-						>
-							<tr>
-								<th class="px-4 py-3">순번</th>
-								<th class="px-4 py-3">구간명</th>
-								<th class="px-4 py-3">출발 정류장</th>
-								<th class="px-4 py-3">도착 정류장</th>
-								<th class="px-4 py-3">소요시간 (분)</th>
-								<th class="px-4 py-3">거리 (km)</th>
-								<th class="px-4 py-3">비고</th>
-								<th class="px-4 py-3 text-right">관리</th>
-							</tr>
-						</thead>
-						<tbody class="divide-y divide-slate-100">
-							{#each segmentRows as seg, idx}
-								<tr>
-									<td class="px-4 py-2.5 font-black text-slate-800">{idx + 1}</td>
-									<td class="px-4 py-2.5">
-										<input
-											type="text"
-											bind:value={seg.segment_name}
-											placeholder="예: 터미널 → 연동"
-											class="w-40 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold"
-										/>
-									</td>
-									<td class="px-4 py-2.5">
-										<input
-											type="text"
-											bind:value={seg.start_stop}
-											placeholder="출발지"
-											class="w-28 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
-										/>
-									</td>
-									<td class="px-4 py-2.5">
-										<input
-											type="text"
-											bind:value={seg.end_stop}
-											placeholder="도착지"
-											class="w-28 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
-										/>
-									</td>
-									<td class="px-4 py-2.5">
-										<input
-											type="number"
-											min="0"
-											bind:value={seg.duration_min}
-											class="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-black text-amber-700"
-										/>
-									</td>
-									<td class="px-4 py-2.5">
-										<input
-											type="text"
-											bind:value={seg.distance_km}
-											placeholder="예: 4.5"
-											class="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
-										/>
-									</td>
-									<td class="px-4 py-2.5">
-										<input
-											type="text"
-											bind:value={seg.memo}
-											placeholder="메모"
-											class="w-32 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
-										/>
-									</td>
-									<td class="space-x-1 px-4 py-2.5 text-right">
-										<button
-											type="button"
-											disabled={idx === 0}
-											onclick={() => moveSegmentRow(idx, -1)}
-											class="rounded border border-slate-200 px-1.5 py-1 text-[10px] font-black disabled:opacity-30"
-											>▲</button
-										>
-										<button
-											type="button"
-											disabled={idx === segmentRows.length - 1}
-											onclick={() => moveSegmentRow(idx, 1)}
-											class="rounded border border-slate-200 px-1.5 py-1 text-[10px] font-black disabled:opacity-30"
-											>▼</button
-										>
-										<button
-											type="button"
-											onclick={() => removeSegmentRow(idx)}
-											class="px-2 py-1 font-bold text-rose-500 hover:underline">삭제</button
-										>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				{/if}
-			</div>
-		</div>
+		<RouteSegmentsTab
+			{uniqueRoutes}
+			bind:selectedRouteName
+			bind:segmentRows
+			{savingSegments}
+			onSave={handleSaveSegments}
+		/>
 	{/if}
 </div>
 
-<!-- 1단계 노선 정의 생성/수정 모달 -->
-{#if showRouteModal}
-	<!-- svelte-ignore a11y_click_events_have_key_events -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div
-		onclick={() => (showRouteModal = false)}
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-	>
-		<div
-			onclick={(e) => e.stopPropagation()}
-			class="w-full max-w-md space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-2xl"
-		>
-			<h3 class="text-lg font-black text-slate-900">
-				1단계 · 노선 정의 {editingRouteMasterId ? '수정' : '등록'}
-			</h3>
-			<div class="space-y-3">
-				<div>
-					<label for="rm-name" class="mb-1 block text-xs font-black text-slate-700">노선명 *</label>
-					<input
-						id="rm-name"
-						type="text"
-						bind:value={routeForm.route_name}
-						placeholder="예: 121/122"
-						class="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-xs font-bold"
-					/>
-				</div>
-				<div>
-					<label for="rm-type" class="mb-1 block text-xs font-black text-slate-700">노선 유형</label
-					>
-					<select
-						id="rm-type"
-						bind:value={routeForm.route_type}
-						class="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-xs font-bold"
-					>
-						<option value="REGULAR">정규 노선 (REGULAR)</option>
-						<option value="TEMPORARY">임시 노선 (TEMPORARY)</option>
-					</select>
-				</div>
-				{#if !editingRouteMasterId}
-					<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-						<div>
-							<label for="rm-start" class="mb-1 block text-xs font-black text-slate-700"
-								>초기 적용 시작일</label
-							>
-							<input
-								id="rm-start"
-								type="date"
-								bind:value={routeForm.start_date}
-								class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold"
-							/>
-						</div>
-						<div>
-							<label for="rm-veh" class="mb-1 block text-xs font-black text-slate-700"
-								>초기 로번 수</label
-							>
-							<input
-								id="rm-veh"
-								type="number"
-								min="1"
-								bind:value={routeForm.vehicle_count}
-								class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold"
-							/>
-						</div>
-						<div>
-							<label for="rm-start-turn" class="mb-1 block text-xs font-black text-slate-700"
-								>시작 로번 (표 맨 위)</label
-							>
-							<input
-								id="rm-start-turn"
-								type="number"
-								min="1"
-								max={Math.max(1, Number(routeForm.vehicle_count) || 50)}
-								bind:value={routeForm.start_turn_seq}
-								class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold"
-							/>
-						</div>
-					</div>
-				{:else}
-					<div>
-						<label for="rm-start-turn-edit" class="mb-1 block text-xs font-black text-slate-700"
-							>시작 로번 (표 제일 위 로번 번호)</label
-						>
-						<input
-							id="rm-start-turn-edit"
-							type="number"
-							min="1"
-							bind:value={routeForm.start_turn_seq}
-							class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold"
-						/>
-					</div>
-				{/if}
-				<label
-					class="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700"
-				>
-					<input
-						type="checkbox"
-						bind:checked={routeForm.is_regular_duty}
-						class="h-4 w-4 rounded border-slate-300 text-blue-600"
-					/>
-					<span>당연 근무 노선</span>
-				</label>
-			</div>
-			<div class="flex justify-end gap-2 pt-2">
-				<button
-					type="button"
-					onclick={() => (showRouteModal = false)}
-					class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600"
-					>취소</button
-				>
-				<button
-					type="button"
-					onclick={saveRouteDefinition}
-					class="rounded-xl bg-blue-600 px-5 py-2 text-xs font-black text-white hover:bg-blue-700"
-					>저장</button
-				>
-			</div>
-		</div>
-	</div>
-{/if}
+<RouteDefinitionModal
+	open={showRouteModal}
+	{editingRouteMasterId}
+	bind:routeForm
+	onClose={() => (showRouteModal = false)}
+	onSave={saveRouteDefinition}
+/>
