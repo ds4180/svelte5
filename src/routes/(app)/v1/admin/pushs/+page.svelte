@@ -127,8 +127,19 @@
 		}
 		sending = true;
 		try {
-			const result = await api.adminSendPush<{ sent_count?: number }>(pushData);
-			toast.success(`${result?.sent_count ?? subscriptions.length}개의 기기에 푸시를 발송했습니다.`);
+			const result = await api.adminSendPush<{
+				queued?: boolean;
+				task_id?: number;
+				target_count?: number;
+				sent_count?: number;
+			}>(pushData);
+			if (result?.queued) {
+				toast.success(
+					`전체 푸시가 작업 큐(#${result.task_id ?? '-'})에 등록되었습니다. (대상 ${result.target_count ?? subscriptions.length}대 순차 발송)`
+				);
+			} else {
+				toast.success(`${result?.sent_count ?? subscriptions.length}개의 기기에 푸시를 발송했습니다.`);
+			}
 			showSendModal = false;
 			pushData = { ...pushData, body: '' };
 		} catch (e) {
