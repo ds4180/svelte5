@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (auth)/register/+page.svelte
 	 * @description 중소기업 오피스 인트라넷 전용 계정 등록 / 가입 신청 관문
@@ -7,13 +7,14 @@
 	 *              - OPEN 모드: 자유 가입 후 즉시 로그인 안내
 	 */
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '@sveltejs/kit';
 	import Error from '$lib/components/Error.svelte';
 	import Icon from '@iconify/svelte';
 
 	let { data, form } = $props();
 	let loading = $state(false);
 
-	function handleSubmit() {
+	const handleSubmit: SubmitFunction = () => {
 		loading = true;
 		return async ({ update }) => {
 			await update();

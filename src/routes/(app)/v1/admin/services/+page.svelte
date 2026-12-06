@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (app)/v1/admin/services/+page.svelte
 	 * @description 서비스 엔진 및 앱 통합 관리 페이지 (Lego Architecture)
@@ -12,6 +12,7 @@
 	import { AVAILABLE_SERVICE_PLUGINS } from '$lib/engines/loader';
 	import { toast } from '$lib/runes/toast.svelte';
 	import { getSiteTitle } from '$lib/config/site';
+	import { formatApiError } from '$lib/utils/error';
 	import {
 		SERVICE_READ_POLICY_OPTIONS,
 		SERVICE_WRITE_POLICY_OPTIONS
@@ -26,10 +27,10 @@
 	import Icon from '@iconify/svelte';
 	import { fade, fly } from 'svelte/transition';
 
-	let registries = $state(/** @type {any[]} */ ([]));
-	let engines = $state(/** @type {any[]} */ ([]));
-	let serviceApps = $state(/** @type {any[]} */ ([]));
-	let serviceInstances = $state(/** @type {any[]} */ ([]));
+	let registries = $state<any[]>([]);
+	let engines = $state<any[]>([]);
+	let serviceApps = $state<any[]>([]);
+	let serviceInstances = $state<any[]>([]);
 	let loading = $state(true);
 	let activeTab = $state('instances'); // instances, apps, engines, registries
 
@@ -52,8 +53,8 @@
 			engines = e;
 			serviceApps = a;
 			serviceInstances = i;
-		} catch (/** @type {any} */ err) {
-			toast.error('데이터 로드 실패: ' + (err.message || '오류 발생'));
+		} catch (err) {
+			toast.error('데이터 로드 실패: ' + formatApiError(err, '오류 발생'));
 		} finally {
 			loading = false;
 		}
@@ -68,13 +69,9 @@
 	let showModal = $state(false);
 	let modalType = $state(''); // registry, engine, app, instance
 	let isEditMode = $state(false);
-	let formData = $state(/** @type {any} */ ({}));
+	let formData = $state<any>({});
 
-	/**
-	 * @param {string} type
-	 * @param {any} target
-	 */
-	function openModal(type, target = null) {
+	function openModal(type: string, target: any = null) {
 		modalType = type;
 		isEditMode = Boolean(target);
 		if (type === 'registry') {
@@ -151,15 +148,13 @@
 		formData.layout_rows = next;
 	}
 
-	/** @param {number} rowIdx */
-	function removeBundleRow(rowIdx) {
+	function removeBundleRow(rowIdx: number) {
 		formData.layout_rows = (formData.layout_rows || []).filter(
-			(/** @type {any} */ _, i) => i !== rowIdx
+			(_: any, i: number) => i !== rowIdx
 		);
 	}
 
-	/** @param {number} rowIdx @param {number} delta */
-	function moveBundleRow(rowIdx, delta) {
+	function moveBundleRow(rowIdx: number, delta: number) {
 		const list = [...(formData.layout_rows || [])];
 		const nextIdx = rowIdx + delta;
 		if (nextIdx < 0 || nextIdx >= list.length) return;
@@ -167,15 +162,14 @@
 		formData.layout_rows = list;
 	}
 
-	/** @param {number} rowIdx @param {number} appId */
-	function toggleAppInRow(rowIdx, appId) {
-		const list = (formData.layout_rows || []).map((/** @type {any} */ row, i) => {
+	function toggleAppInRow(rowIdx: number, appId: number) {
+		const list = (formData.layout_rows || []).map((row: any, i: number) => {
 			if (i !== rowIdx) return row;
 			const exists = row.app_ids.includes(appId);
 			return {
 				...row,
 				app_ids: exists
-					? row.app_ids.filter((/** @type {number} */ id) => id !== appId)
+					? row.app_ids.filter((id: number) => id !== appId)
 					: [...row.app_ids, appId]
 			};
 		});
@@ -184,22 +178,18 @@
 
 	/**
 	 * 특정 행의 속성(display, align, wrap)을 불변 재할당으로 안전하게 변경합니다.
-	 * @param {number} rowIdx
-	 * @param {string} field
-	 * @param {any} value
 	 */
-	function updateRowField(rowIdx, field, value) {
+	function updateRowField(rowIdx: number, field: string, value: any) {
 		formData = {
 			...formData,
-			layout_rows: (formData.layout_rows || []).map((/** @type {any} */ row, i) =>
+			layout_rows: (formData.layout_rows || []).map((row: any, i: number) =>
 				i === rowIdx ? { ...row, [field]: value } : row
 			)
 		};
 	}
 
-	/** @param {number} rowIdx @param {number} itemIdx @param {number} delta */
-	function moveAppInRow(rowIdx, itemIdx, delta) {
-		const list = (formData.layout_rows || []).map((/** @type {any} */ row, i) => {
+	function moveAppInRow(rowIdx: number, itemIdx: number, delta: number) {
+		const list = (formData.layout_rows || []).map((row: any, i: number) => {
 			if (i !== rowIdx) return row;
 			const ids = [...row.app_ids];
 			const nextIdx = itemIdx + delta;
@@ -263,8 +253,7 @@
 					toast.warning('모듈 이름과 기반 엔진을 선택하세요.');
 					return;
 				}
-				/** @type {Record<string, any>} */
-				let parsedConfig = {};
+				let parsedConfig: Record<string, any> = {};
 				try {
 					parsedConfig = formData.config_str ? JSON.parse(formData.config_str) : {};
 				} catch {
@@ -308,16 +297,12 @@
 			toast.success('성공적으로 저장되었습니다.');
 			showModal = false;
 			await loadAll();
-		} catch (/** @type {any} */ err) {
-			toast.error('저장 실패: ' + (err.message || '오류 발생'));
+		} catch (err) {
+			toast.error('저장 실패: ' + formatApiError(err, '오류 발생'));
 		}
 	}
 
-	/**
-	 * @param {string} type
-	 * @param {any} id
-	 */
-	async function handleDelete(type, id) {
+	async function handleDelete(type: string, id: any) {
 		if (!confirm('정말 삭제하시겠습니까?')) return;
 		try {
 			if (type === 'registry') await api.adminDeleteServiceRegistry(id);
@@ -325,8 +310,8 @@
 			else if (type === 'instance') await api.adminDeleteServiceInstance(id);
 			toast.success('삭제되었습니다.');
 			loadAll();
-		} catch (/** @type {any} */ err) {
-			toast.error('삭제 실패: ' + (err.message || '오류 발생'));
+		} catch (err) {
+			toast.error('삭제 실패: ' + formatApiError(err, '오류 발생'));
 		}
 	}
 </script>
@@ -1386,12 +1371,12 @@
 								<span>실시간 배치 미리보기 (게시글 하단 렌더링 구조)</span>
 								<span
 									>총 {(formData.layout_rows || []).filter(
-										(/** @type {any} */ r) => r.app_ids.length > 0
+										(r: any) => r.app_ids.length > 0
 									).length}개 행</span
 								>
 							</div>
 							<div class="space-y-2">
-								{#each (formData.layout_rows || []).filter((/** @type {any} */ r) => r.app_ids.length > 0) as pRow, pIdx (pRow.id)}
+								{#each (formData.layout_rows || []).filter((r: any) => r.app_ids.length > 0) as pRow, pIdx (pRow.id)}
 									<div
 										class="rounded-xl p-2 {pRow.wrap
 											? 'border border-slate-600 bg-slate-800/90'

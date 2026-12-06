@@ -30,16 +30,16 @@
 
 	// 편집 폼 데이터
 	let editForm = $state({
-		id: null,
+		id: /** @type {number | null} */ (null),
 		slug: '',
 		title: '',
 		content: '',
-		content_json: null,
+		content_json: /** @type {any} */ (null),
 		status: 'PUBLISHED',
 		is_active: true,
 		min_rank: 0,
 		published_at: toLocalISOString(),
-		expired_at: null,
+		expired_at: /** @type {string | null} */ (null),
 		redirect_url: ''
 	});
 

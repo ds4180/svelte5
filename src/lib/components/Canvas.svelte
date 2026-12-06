@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file Canvas.svelte
 	 * @description [Restored] 2D 캔버스 드로잉 엔진 (Svelte 5)
@@ -10,10 +10,8 @@
 		isPathHighlighted = $bindable(false)
 	} = $props();
 
-	/** @type {HTMLCanvasElement} */
-	let canvasElement;
-	/** @type {CanvasRenderingContext2D} */
-	let ctx;
+	let canvasElement: HTMLCanvasElement;
+	let ctx: CanvasRenderingContext2D | null = null;
 
 	/**
 	 * @derived pathStroke
@@ -68,6 +66,7 @@
 		if (canvasElement) {
 			const dpr = window.devicePixelRatio || 1;
 			ctx = canvasElement.getContext('2d');
+			if (!ctx) return;
 
 			// 🏷️ HiDPI 대응: 물리 픽셀 크기 조절
 			canvasElement.width = width * dpr;

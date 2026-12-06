@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * SearchFilterBar.svelte
 	 * @description 게시판·목록 공용 검색, 정렬, 페이지당 건수 필터 바
@@ -19,9 +19,19 @@
 		pageSizeOptions = [10, 20, 50],
 		onSearch = undefined,
 		onReset = undefined
+	}: {
+		keyword?: string;
+		sort?: string;
+		pageSize?: number;
+		total?: number;
+		placeholder?: string;
+		sortOptions?: { value: string; label: string }[];
+		pageSizeOptions?: number[];
+		onSearch?: (() => void) | undefined;
+		onReset?: (() => void) | undefined;
 	} = $props();
 
-	function handleSubmit(e) {
+	function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
 		onSearch?.();
 	}

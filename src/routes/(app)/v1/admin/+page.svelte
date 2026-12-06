@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (app)/v1/admin/+page.svelte
 	 * @description 시스템 통합 관리 관제탑 (한글화 버전)
@@ -8,15 +8,57 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import { getSiteTitle } from '$lib/config/site';
 	import { extractGroupsForAction } from '$lib/runes/auth.svelte';
+	import { formatApiError } from '$lib/utils/error';
 	import { fade, fly } from 'svelte/transition';
 	import Icon from '@iconify/svelte';
+
+	interface DashboardStats {
+		user_count: number;
+		board_count: number;
+		post_count: number;
+		app_count: number;
+		admin_name: string;
+		system_apps?: any[];
+		task_engine?: {
+			is_healthy?: boolean;
+			running_count?: number;
+			pending_count?: number;
+			failed_count?: number;
+			next_scheduled_task?: string | null;
+		};
+		observability?: {
+			security_breach_24h?: number;
+			error_log_24h?: number;
+			active_sessions?: number;
+		};
+		duty_status?: {
+			working_count?: number;
+			dayoff_count?: number;
+		};
+		instruction_watchdog?: {
+			unconfirmed_count?: number;
+		};
+	}
+
+	interface AdminModule {
+		type: string;
+		category?: string;
+		appId: string;
+		order: number;
+		title: string;
+		desc: string;
+		link: string;
+		icon: string;
+		color: string;
+		minRank?: number;
+	}
 
 	let { data } = $props();
 	const user = $derived(data?.user || null);
 	const userRank = $derived(Number(user?.rank_level ?? 0));
 	const isRoot = $derived(userRank >= 9);
 
-	let stats = $state({
+	let stats = $state<DashboardStats>({
 		user_count: 0,
 		board_count: 0,
 		post_count: 0,
@@ -25,11 +67,11 @@
 	});
 	let loading = $state(true);
 	let statsLoaded = $state(false);
-	let statsError = $state(/** @type {string | null} */ (null));
+	let statsError = $state<string | null>(null);
 
 	// 🌐 실시간 AppRegistry DB 원장 및 거버넌스 맵 (app_id -> AppMeta)
-	let liveApps = $state(/** @type {any[]} */ ([]));
-	let liveAppMap = $state(/** @type {Record<string, any>} */ ({}));
+	let liveApps = $state<any[]>([]);
+	let liveAppMap = $state<Record<string, any>>({});
 
 	// 🔍 모듈 검색어 및 카테고리 필터
 	let moduleSearch = $state('');
@@ -38,15 +80,14 @@
 	async function loadStats() {
 		loading = true;
 		statsError = null;
-		let lastErr = null;
+		let lastErr: unknown = null;
 		for (let attempt = 0; attempt < 2; attempt++) {
 			try {
 				const res = await api.adminGetDashboard();
 				stats = res;
 				if (res?.system_apps && Array.isArray(res.system_apps)) {
 					liveApps = res.system_apps;
-					/** @type {Record<string, any>} */
-					const map = {};
+					const map: Record<string, any> = {};
 					for (const a of res.system_apps) {
 						map[a.app_id] = a;
 						if (a.app_id === 'boards' && !map['board']) {
@@ -67,7 +108,7 @@
 			}
 		}
 		if (lastErr) {
-			statsError = lastErr?.message || '대시보드 데이터를 불러오지 못했습니다.';
+			statsError = formatApiError(lastErr, '대시보드 데이터를 불러오지 못했습니다.');
 			toast.error(statsError);
 		}
 		loading = false;
@@ -79,8 +120,10 @@
 	// 🛡️ 1. 시스템 코어/운영 모듈 (SYSTEM — AppRegistry DB 기반 자동 생성, 하드코딩 제거)
 	//       - 아래 프리셋은 카테고리·색상·정렬 순서·아이콘 폴백만 제공합니다.
 	// ----------------------------------------------------------------------------
-	/** @type {Record<string, { order: number, category: 'CORE' | 'OPERATIONS', color: string, icon: string }>} */
-	const SYSTEM_APP_PRESETS = {
+	const SYSTEM_APP_PRESETS: Record<
+		string,
+		{ order: number; category: 'CORE' | 'OPERATIONS'; color: string; icon: string }
+	> = {
 		apps: { order: 10, category: 'CORE', color: 'bg-indigo-600', icon: 'mdi:apps' },
 		widgets: { order: 20, category: 'CORE', color: 'bg-violet-600', icon: 'mdi:widgets-outline' },
 		menu: { order: 30, category: 'CORE', color: 'bg-blue-600', icon: 'mdi:menu-open' },
@@ -97,9 +140,8 @@
 	};
 
 	const systemModules = $derived.by(() => {
-		const seen = new Set();
-		/** @type {any[]} */
-		const list = [];
+		const seen = new Set<string>();
+		const list: AdminModule[] = [];
 
 		for (const app of liveApps) {
 			const appId = String(app.app_id || '');
@@ -131,8 +173,7 @@
 	//       - /v1/admin/apps에 등록된 앱을 DB에서 읽어 자동 카드 생성 (하드코딩 제거)
 	//       - 아래 프리셋은 기존 앱의 브랜드 색상·정렬 순서·아이콘 폴백만 제공합니다.
 	// ----------------------------------------------------------------------------
-	/** @type {Record<string, any>} */
-	const INSTALL_APP_PRESETS = {
+	const INSTALL_APP_PRESETS: Record<string, any> = {
 		dispatch: { order: 10, color: 'bg-blue-700', icon: 'mdi:bus-multiple' },
 		route_master: { order: 20, color: 'bg-indigo-700', icon: 'mdi:bus-clock' },
 		dayoff: { order: 30, color: 'bg-amber-600', icon: 'mdi:calendar-check-outline' },
@@ -143,17 +184,15 @@
 		services: { order: 70, color: 'bg-rose-600', icon: 'mdi:toy-brick-outline', displayType: 'SERVICE' }
 	};
 
-	/** @type {Record<string, { color: string, icon: string }>} */
-	const DEFAULT_TYPE_STYLE = {
+	const DEFAULT_TYPE_STYLE: Record<string, { color: string; icon: string }> = {
 		CUSTOM: { color: 'bg-indigo-600', icon: 'mdi:application-cog-outline' },
 		INSTANCE: { color: 'bg-orange-600', icon: 'mdi:view-grid-plus-outline' },
 		SERVICE: { color: 'bg-rose-600', icon: 'mdi:toy-brick-outline' }
 	};
 
 	const dynamicAppModules = $derived.by(() => {
-		const seen = new Set();
-		/** @type {any[]} */
-		const list = [];
+		const seen = new Set<string>();
+		const list: AdminModule[] = [];
 
 		for (const app of liveApps) {
 			const normalizedId = app.app_id === 'boards' ? 'board' : app.app_id;
@@ -187,7 +226,7 @@
 	});
 
 	// 앱 분류별 배지 스타일 헬퍼
-	function getTypeBadgeClass(type) {
+	function getTypeBadgeClass(type: string) {
 		switch (type) {
 			case 'SYSTEM':
 				return 'border-purple-200 bg-purple-50 text-purple-700';
@@ -204,7 +243,7 @@
 
 	// 🔍 필터링 로직
 	const filteredSystemModules = $derived(
-		systemModules.filter(m => {
+		systemModules.filter((m) => {
 			const matchesCategory = moduleCategory === 'ALL' || moduleCategory === m.category;
 			const q = moduleSearch.trim().toLowerCase();
 			const matchesSearch = !q || m.title.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q) || m.link.toLowerCase().includes(q);
@@ -213,7 +252,7 @@
 	);
 
 	const filteredAppModules = $derived(
-		dynamicAppModules.filter(m => {
+		dynamicAppModules.filter((m) => {
 			const matchesCategory = moduleCategory === 'ALL' || moduleCategory === 'BUSINESS';
 			const q = moduleSearch.trim().toLowerCase();
 			const matchesSearch = !q || m.title.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q) || m.link.toLowerCase().includes(q);
@@ -223,16 +262,16 @@
 
 	// 사용자 주/부그룹 Set
 	const userGroups = $derived.by(() => {
-		const set = new Set();
+		const set = new Set<string>();
 		if (user?.primary_group) set.add(String(user.primary_group));
 		if (Array.isArray(user?.secondary_groups)) {
-			user.secondary_groups.forEach(g => g && set.add(String(g)));
+			user.secondary_groups.forEach((g: unknown) => g && set.add(String(g)));
 		}
 		return set;
 	});
 
 	// 실시간 AppRegistry 거버넌스 메타데이터 오버라이드 헬퍼 (배열 및 { all, read, write } 객체 지원)
-	function getLiveMod(mod) {
+	function getLiveMod(mod: AdminModule) {
 		const live = mod.appId ? liveAppMap[mod.appId] : null;
 		const minRank = live?.min_read_rank != null ? Number(live.min_read_rank) : Number(mod.minRank ?? 4);
 		return {
@@ -249,18 +288,18 @@
 	}
 
 	// 🏛️ 코어 4단계 인가 엔진 실시간 판별
-	function canAccess(mod) {
+	function canAccess(mod: AdminModule) {
 		if (isRoot) return true;
 		const live = getLiveMod(mod);
 		if (!live.isActive) return false;
 
 		// [1단계] deny_groups 검사 (Deny-Wins)
-		if (live.denyGroups.some((g) => userGroups.has(String(g)))) {
+		if (live.denyGroups.some((g: unknown) => userGroups.has(String(g)))) {
 			return false;
 		}
 
 		// [2단계] allow_groups 검사 (Allow-Wins)
-		if (live.allowGroups.some((g) => userGroups.has(String(g)))) {
+		if (live.allowGroups.some((g: unknown) => userGroups.has(String(g)))) {
 			return true;
 		}
 
@@ -358,7 +397,7 @@
 					</div>
 					<div class="shrink-0 text-right text-xs text-slate-500 font-medium space-y-0.5">
 						<div>대기: <strong class="text-amber-600">{statsLoaded ? (stats.task_engine?.pending_count || 0) : '--'}</strong>건</div>
-						<div>실패: <strong class={statsLoaded && stats.task_engine?.failed_count > 0 ? 'text-rose-600 font-black' : 'text-slate-400'}>{statsLoaded ? (stats.task_engine?.failed_count || 0) : '--'}</strong>건</div>
+						<div>실패: <strong class={statsLoaded && (stats.task_engine?.failed_count ?? 0) > 0 ? 'text-rose-600 font-black' : 'text-slate-400'}>{statsLoaded ? (stats.task_engine?.failed_count || 0) : '--'}</strong>건</div>
 					</div>
 				</div>
 			</div>
@@ -387,17 +426,17 @@
 						<span class="truncate">보안 & 시스템</span>
 					</div>
 					<span
-						class="badge badge-xs shrink-0 whitespace-nowrap font-bold {!statsLoaded ? 'badge-ghost' : stats.observability?.security_breach_24h > 0 ? 'badge-error text-white' : 'badge-info text-white'}"
+						class="badge badge-xs shrink-0 whitespace-nowrap font-bold {!statsLoaded ? 'badge-ghost' : (stats.observability?.security_breach_24h ?? 0) > 0 ? 'badge-error text-white' : 'badge-info text-white'}"
 					>
-						{!statsLoaded ? '확인 중' : stats.observability?.security_breach_24h > 0 ? '침해 감지' : '안전 보호'}
+						{!statsLoaded ? '확인 중' : (stats.observability?.security_breach_24h ?? 0) > 0 ? '침해 감지' : '안전 보호'}
 					</span>
 				</div>
 				<div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mt-2">
-					<div class="min-w-0 text-3xl font-black {statsLoaded && stats.observability?.security_breach_24h > 0 ? 'text-rose-600' : 'text-slate-800'}">
+					<div class="min-w-0 text-3xl font-black {statsLoaded && (stats.observability?.security_breach_24h ?? 0) > 0 ? 'text-rose-600' : 'text-slate-800'}">
 						{statsLoaded ? (stats.observability?.security_breach_24h || 0) : '--'}<span class="text-[11px] text-slate-400 font-normal ml-1">보안침해 24h</span>
 					</div>
 					<div class="ml-auto text-right text-xs text-slate-500 font-medium space-y-0.5">
-						<div>장애 에러: <strong class={statsLoaded && stats.observability?.error_log_24h > 0 ? 'text-rose-500' : 'text-slate-400'}>{statsLoaded ? (stats.observability?.error_log_24h || 0) : '--'}</strong>건</div>
+						<div>장애 에러: <strong class={statsLoaded && (stats.observability?.error_log_24h ?? 0) > 0 ? 'text-rose-500' : 'text-slate-400'}>{statsLoaded ? (stats.observability?.error_log_24h || 0) : '--'}</strong>건</div>
 						<div>시스템 상태: <strong class="text-emerald-600">{statsLoaded ? '안정' : '확인 중'}</strong></div>
 					</div>
 				</div>
@@ -449,13 +488,13 @@
 						<span class="truncate">지시사항 인지율</span>
 					</div>
 					<span
-						class="badge badge-xs shrink-0 whitespace-nowrap font-bold {!statsLoaded ? 'badge-ghost' : stats.instruction_watchdog?.unconfirmed_count > 0 ? 'badge-warning' : 'badge-success text-white'}"
+						class="badge badge-xs shrink-0 whitespace-nowrap font-bold {!statsLoaded ? 'badge-ghost' : (stats.instruction_watchdog?.unconfirmed_count ?? 0) > 0 ? 'badge-warning' : 'badge-success text-white'}"
 					>
-						{!statsLoaded ? '확인 중' : stats.instruction_watchdog?.unconfirmed_count > 0 ? '확인 필요' : '모두 확인'}
+						{!statsLoaded ? '확인 중' : (stats.instruction_watchdog?.unconfirmed_count ?? 0) > 0 ? '확인 필요' : '모두 확인'}
 					</span>
 				</div>
 				<div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mt-2">
-					<div class="min-w-0 text-3xl font-black {statsLoaded && stats.instruction_watchdog?.unconfirmed_count > 0 ? 'text-amber-600' : 'text-slate-800'}">
+					<div class="min-w-0 text-3xl font-black {statsLoaded && (stats.instruction_watchdog?.unconfirmed_count ?? 0) > 0 ? 'text-amber-600' : 'text-slate-800'}">
 						{statsLoaded ? (stats.instruction_watchdog?.unconfirmed_count || 0) : '--'}<span class="text-xs text-slate-400 font-normal ml-1 whitespace-nowrap">미확인</span>
 					</div>
 					<div class="ml-auto text-right text-xs text-slate-500 font-medium space-y-0.5">

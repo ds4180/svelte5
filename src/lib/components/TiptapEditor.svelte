@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * TiptapEditor.svelte (하이드레이션 방어 버전)
 	 * @description 브라우저(client) 환경에서만 초기화되도록 가드 적용
@@ -54,17 +54,17 @@
 				attributes: {
 					fontSize: {
 						default: null,
-						parseHTML: el => el.style.fontSize.replace(/['"]+/g, ''),
-						renderHTML: attr => attr.fontSize ? { style: `font-size: ${attr.fontSize}` } : {}
+						parseHTML: (el: HTMLElement) => el.style.fontSize.replace(/['"]+/g, ''),
+						renderHTML: (attr: Record<string, any>) => attr.fontSize ? { style: `font-size: ${attr.fontSize}` } : {}
 					}
 				}
 			}];
 		},
 		addCommands() {
 			return {
-				setFontSize: size => ({ chain }) => chain().setMark('textStyle', { fontSize: size }).run(),
-				unsetFontSize: () => ({ chain }) => chain().setMark('textStyle', { fontSize: null }).removeEmptyTextStyle().run(),
-			};
+				setFontSize: (size: string) => ({ chain }: { chain: any }) => chain().setMark('textStyle', { fontSize: size }).run(),
+				unsetFontSize: () => ({ chain }: { chain: any }) => chain().setMark('textStyle', { fontSize: null }).removeEmptyTextStyle().run(),
+			} as any;
 		}
 	});
 
@@ -78,17 +78,17 @@
 				attributes: {
 					color: {
 						default: null,
-						parseHTML: el => el.style.color.replace(/['"]+/g, ''),
-						renderHTML: attr => attr.color ? { style: `color: ${attr.color}` } : {}
+						parseHTML: (el: HTMLElement) => el.style.color.replace(/['"]+/g, ''),
+						renderHTML: (attr: Record<string, any>) => attr.color ? { style: `color: ${attr.color}` } : {}
 					}
 				}
 			}];
 		},
 		addCommands() {
 			return {
-				setColor: color => ({ chain }) => chain().setMark('textStyle', { color }).run(),
-				unsetColor: () => ({ chain }) => chain().setMark('textStyle', { color: null }).removeEmptyTextStyle().run(),
-			};
+				setColor: (color: string) => ({ chain }: { chain: any }) => chain().setMark('textStyle', { color }).run(),
+				unsetColor: () => ({ chain }: { chain: any }) => chain().setMark('textStyle', { color: null }).removeEmptyTextStyle().run(),
+			} as any;
 		}
 	});
 
@@ -113,37 +113,43 @@
 
 	let {
 		content = $bindable(''),
-		content_json = $bindable(null),
-		editorInstance = $bindable(null),
+		content_json = $bindable<Record<string, any> | null>(null),
+		editorInstance = $bindable<Editor | null>(null),
 		slug = '',
 		enableUpload = true
+	}: {
+		content?: string;
+		content_json?: Record<string, any> | null;
+		editorInstance?: Editor | null;
+		slug?: string;
+		enableUpload?: boolean;
 	} = $props();
 
-	let element;
-	let wrapperEl;
-	let quickImageInput;
+	let element = $state<HTMLDivElement | null>(null);
+	let wrapperEl = $state<HTMLDivElement | null>(null);
+	let quickImageInput = $state<HTMLInputElement | null>(null);
 	// 🛡️ [Svelte 5] 복잡한 외부 인스턴스는 $state.raw를 사용하여 Proxy 오버헤드와 충돌을 방지합니다.
-	let editor = $state.raw(null);
+	let editor = $state.raw<Editor | null>(null);
 	let isMounted = $state(false);
 	let isTableActive = $state(false);
 	let isCalloutActive = $state(false);
 	let isImageActive = $state(false);
-	let activeImageWidth = $state(null);
-	let activeImageAlign = $state('inline');
+	let activeImageWidth = $state<string | null>(null);
+	let activeImageAlign = $state<string>('inline');
 	let isSliderActive = $state(false);
-	let activeSliderWidth = $state(null);
-	let activeSliderAlign = $state('center');
+	let activeSliderWidth = $state<string | null>(null);
+	let activeSliderAlign = $state<string>('center');
 	let showSliderModal = $state(false);
-	let editingSliderPos = $state(null);
-	let sliderInitialAttrs = $state(null);
+	let editingSliderPos = $state<number | null>(null);
+	let sliderInitialAttrs = $state<Record<string, any> | null>(null);
 	let showWidgetModal = $state(false);
-	let editingWidgetPos = $state(null);
+	let editingWidgetPos = $state<number | null>(null);
 	let widgetInitialId = $state('');
-	let widgetInitialAttrs = $state(null);
+	let widgetInitialAttrs = $state<Record<string, any> | null>(null);
 	let showUploadModal = $state(false);
 	let showPersonalPicker = $state(false);
-	let activeBlockModal = $state(/** @type {'chart' | 'action' | 'embed' | null} */ (null));
-	let editingChartPos = $state(/** @type {number | null} */ (null));
+	let activeBlockModal = $state<'chart' | 'action' | 'embed' | null>(null);
+	let editingChartPos = $state<number | null>(null);
 	let isDirectUploading = $state(false);
 	let showHtmlSource = $state(false);
 	let htmlSourceDraft = $state('');
@@ -288,7 +294,7 @@
 		if (!editor || content === undefined || content === lastEmittedHtml) return;
 		if (content !== editor.getHTML()) {
 			lastEmittedHtml = content || '';
-			editor.commands.setContent(lastEmittedHtml, false);
+			editor.commands.setContent(lastEmittedHtml, { emitUpdate: false });
 		}
 	});
 
@@ -308,14 +314,14 @@
 	const toggleStrike = () => editor?.chain().focus().toggleStrike().run();
 	const toggleCode = () => editor?.chain().focus().toggleCode().run();
 	const toggleCodeBlock = () => editor?.chain().focus().toggleCodeBlock().run();
-	const toggleHeading = (level) => editor?.chain().focus().toggleHeading({ level }).run();
+	const toggleHeading = (level: 1 | 2 | 3 | 4 | 5 | 6) => editor?.chain().focus().toggleHeading({ level }).run();
 	const toggleBulletList = () => editor?.chain().focus().toggleBulletList().run();
 	const toggleOrderedList = () => editor?.chain().focus().toggleOrderedList().run();
 	const toggleBlockquote = () => editor?.chain().focus().toggleBlockquote().run();
-	const setTextAlign = (align) => editor?.chain().focus().setTextAlign(align).run();
-	const toggleHighlight = (color) => editor?.chain().focus().toggleHighlight({ color }).run();
-	const setFontSize = (size) => editor?.chain().focus().setFontSize(size).run();
-	const setColor = (color) => editor?.chain().focus().setColor(color).run();
+	const setTextAlign = (align: string) => editor?.chain().focus().setTextAlign(align).run();
+	const toggleHighlight = (color: string) => editor?.chain().focus().toggleHighlight({ color }).run();
+	const setFontSize = (size: string) => (editor?.chain().focus() as any)?.setFontSize(size).run();
+	const setColor = (color: string) => (editor?.chain().focus() as any)?.setColor(color).run();
 	const undo = () => editor?.chain().focus().undo().run();
 	const redo = () => editor?.chain().focus().redo().run();
 	const clearFormat = () => editor?.chain().focus().unsetAllMarks().clearNodes().run();
@@ -334,22 +340,22 @@
 		}
 	};
 
-	const setImageWidth = (width) => {
+	const setImageWidth = (width: string | null) => {
 		editor?.chain().focus().updateAttributes('image', { width }).run();
 		activeImageWidth = width;
 	};
 
-	const setImageAlign = (align) => {
+	const setImageAlign = (align: string) => {
 		editor?.chain().focus().updateAttributes('image', { align }).run();
 		activeImageAlign = align;
 	};
 
-	const setSliderWidth = (width) => {
+	const setSliderWidth = (width: string | null) => {
 		editor?.chain().focus().updateAttributes('tiptapSlider', { width }).run();
 		activeSliderWidth = width;
 	};
 
-	const setSliderAlign = (align) => {
+	const setSliderAlign = (align: string) => {
 		editor?.chain().focus().updateAttributes('tiptapSlider', { align }).run();
 		activeSliderAlign = align;
 	};
@@ -360,14 +366,14 @@
 		showSliderModal = true;
 	};
 
-	const handleEditSliderEvent = (e) => {
+	const handleEditSliderEvent = (e: CustomEvent<any>) => {
 		const detail = e?.detail || {};
 		editingSliderPos = typeof detail.pos === 'number' ? detail.pos : null;
 		sliderInitialAttrs = detail.attrs || null;
 		showSliderModal = true;
 	};
 
-	const handleSaveSlider = (attrs) => {
+	const handleSaveSlider = (attrs: Record<string, any>) => {
 		if (!editor) return;
 		if (typeof editingSliderPos === 'number') {
 			editor
@@ -399,7 +405,7 @@
 		showWidgetModal = true;
 	};
 
-	const handleEditWidgetEvent = (e) => {
+	const handleEditWidgetEvent = (e: CustomEvent<any>) => {
 		const detail = e?.detail || {};
 		editingWidgetPos = typeof detail.pos === 'number' ? detail.pos : null;
 		widgetInitialId = detail.widget || '';
@@ -407,7 +413,7 @@
 		showWidgetModal = true;
 	};
 
-	const handleSaveWidget = (payload) => {
+	const handleSaveWidget = (payload: { widget?: string; attrs?: Record<string, any> }) => {
 		if (!editor || !payload?.widget) return;
 		const nodeAttrs = {
 			widget: payload.widget,
@@ -474,7 +480,7 @@
 		activeBlockModal = 'chart';
 	}
 
-	function handleEditChartEvent(e) {
+	function handleEditChartEvent(e: CustomEvent<any>) {
 		const detail = e?.detail;
 		if (!detail) return;
 		editingChartPos = typeof detail.pos === 'number' ? detail.pos : null;
@@ -513,11 +519,12 @@
 		};
 
 		if (editingChartPos !== null && editor) {
+			const pos = editingChartPos;
 			editor
 				.chain()
 				.focus()
 				.command(({ tr }) => {
-					tr.setNodeMarkup(editingChartPos, undefined, attrs);
+					tr.setNodeMarkup(pos, undefined, attrs);
 					return true;
 				})
 				.run();
@@ -559,10 +566,13 @@
 		activeBlockModal = null;
 	}
 
-	const escapeHtml = (str) =>
-		String(str || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+	const escapeHtml = (str: unknown): string =>
+		String(str || '').replace(
+			/[&<>"']/g,
+			(ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] ?? ch)
+		);
 
-	async function handleEditorUpload(newAssets) {
+	async function handleEditorUpload(newAssets: any) {
 		const assets = Array.isArray(newAssets)
 			? newAssets
 			: Array.isArray(newAssets?.assets)
@@ -648,7 +658,7 @@
 		}
 	}
 
-	function formatHtmlForSource(raw) {
+	function formatHtmlForSource(raw: string) {
 		if (!raw) return '';
 		return String(raw)
 			.replace(/(<\/(?:p|h[1-6]|div|ul|ol|li|blockquote|pre|table|thead|tbody|tr|details|hr)>)/gi, '$1\n')
@@ -672,7 +682,7 @@
 			return;
 		}
 		const nextHtml = htmlSourceDraft || '';
-		editor.commands.setContent(nextHtml, true);
+		editor.commands.setContent(nextHtml, { emitUpdate: true });
 		const normalized = editor.getHTML();
 		lastEmittedHtml = normalized;
 		content = normalized;
@@ -713,7 +723,7 @@
 		}
 	}
 
-	async function uploadAndInsertDirect(fileList) {
+	async function uploadAndInsertDirect(fileList: FileList | File[] | null) {
 		const files = Array.from(fileList || []);
 		if (files.length === 0 || isDirectUploading) return;
 
@@ -733,13 +743,27 @@
 			if (quickImageInput) quickImageInput.value = '';
 		}
 	}
+
+	function tiptapCustomEvents(node: HTMLElement) {
+		const onEditChart = (e: Event) => handleEditChartEvent(e as CustomEvent<any>);
+		const onEditSlider = (e: Event) => handleEditSliderEvent(e as CustomEvent<any>);
+		const onEditWidget = (e: Event) => handleEditWidgetEvent(e as CustomEvent<any>);
+		node.addEventListener('tiptap:edit-chart', onEditChart);
+		node.addEventListener('tiptap:edit-slider', onEditSlider);
+		node.addEventListener('tiptap:edit-widget', onEditWidget);
+		return {
+			destroy() {
+				node.removeEventListener('tiptap:edit-chart', onEditChart);
+				node.removeEventListener('tiptap:edit-slider', onEditSlider);
+				node.removeEventListener('tiptap:edit-widget', onEditWidget);
+			}
+		};
+	}
 </script>
 
 <div
 	bind:this={wrapperEl}
-	ontiptap:edit-chart={handleEditChartEvent}
-	ontiptap:edit-slider={handleEditSliderEvent}
-	ontiptap:edit-widget={handleEditWidgetEvent}
+	use:tiptapCustomEvents
 	class="tiptap-editor relative flex min-h-[520px] flex-col rounded-2xl border-2 border-slate-200 bg-white shadow-sm transition focus-within:border-blue-600 selection:bg-blue-100"
 >
 	{#if editor}
@@ -749,7 +773,7 @@
 			<div class="flex items-center gap-1">
 				<select
 					aria-label="글자 크기"
-					onchange={(e) => setFontSize(e.target.value)}
+					onchange={(e) => setFontSize(e.currentTarget.value)}
 					class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
 				>
 					<option value="">크기</option>
@@ -893,7 +917,7 @@
 				<button type="button" title="차트 삽입" onclick={openNewChartModal} class="tool-btn"><Icon icon="ph:chart-bar-bold" /></button>
 				<button type="button" title="이미지 슬라이더 삽입" onclick={openNewSliderModal} class="tool-btn {isSliderActive ? 'active' : ''}"><Icon icon="ph:slideshow-bold" /></button>
 				<button type="button" title="동적 위젯 삽입" onclick={openNewWidgetModal} class="tool-btn text-blue-700 hover:bg-blue-50"><Icon icon="ph:puzzle-piece-bold" /></button>
-				<button type="button" title="구분선" onclick={() => editor.chain().focus().setHorizontalRule().run()} class="tool-btn"><Icon icon="ph:minus-bold" /></button>
+				<button type="button" title="구분선" onclick={() => editor?.chain().focus().setHorizontalRule().run()} class="tool-btn"><Icon icon="ph:minus-bold" /></button>
 			</div>
 
 			<!-- 8. HTML 소스 / 복사 & History -->

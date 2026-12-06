@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	import { onMount } from 'svelte';
 	import * as api from '$lib/api/admin';
 	import { formatDateTime } from '$lib/utils';
@@ -7,7 +7,18 @@
 	import { formatApiError } from '$lib/utils/error';
 	import Icon from '@iconify/svelte';
 
-	let sessions = $state([]);
+	interface SessionItem {
+		id: number;
+		session_key?: string | null;
+		user_id: number;
+		username?: string | null;
+		device_category: string;
+		status: string;
+		login_at?: string | null;
+		logout_at?: string | null;
+	}
+
+	let sessions = $state<SessionItem[]>([]);
 	let loading = $state(true);
 
 	const activeCount = $derived(sessions.filter((s) => s.status === 'ACTIVE').length);
@@ -25,7 +36,7 @@
 		}
 	}
 
-	async function kickSession(sessionId) {
+	async function kickSession(sessionId: number) {
 		if (!confirm(`정말 이 세션(ID: ${sessionId})을 강제로 종료하시겠습니까?`)) return;
 		try {
 			await api.adminKickSession(sessionId);

@@ -108,8 +108,8 @@
 	let editForm = $state({
 		title: '',
 		content: '',
-		content_json: null,
-		extra_data: {},
+		content_json: /** @type {any} */ (null),
+		extra_data: /** @type {Record<string, any>} */ ({}),
 		status: 'published'
 	});
 
@@ -118,7 +118,7 @@
 			title: '',
 			content: '',
 			content_json: null,
-			extra_data: {},
+			extra_data: /** @type {Record<string, any>} */ ({}),
 			status: 'published'
 		};
 	}
@@ -414,6 +414,7 @@
 	}
 
 	async function handleDelete() {
+		if (!postId) return;
 		if (!confirm('정말 삭제하시겠습니까?')) return;
 		try {
 			isLoading = true;
@@ -433,6 +434,7 @@
 		goto(`/v1/app/board/${boardSlug}/${postId}/edit`);
 	}
 
+	/** @param {number} p */
 	function handlePageChange(p) {
 		currentPage = p;
 		loadData(true);
@@ -910,7 +912,7 @@
 															class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold transition focus:border-blue-600 focus:outline-none"
 														>
 															<option value="">-- 선택하세요 --</option>
-															{#each (field.options_text || '')
+															{#each String(field.options_text || '')
 																.split(',')
 																.map((s) => s.trim()) as opt}
 																{#if opt}

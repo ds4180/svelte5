@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * ============================================================================
 	 * [전사 시스템 환경설정 및 데이터 라이프사이클 관제 (+page.svelte)]
@@ -15,6 +15,7 @@
 	import * as api from '$lib/api/admin';
 	import { toast } from '$lib/runes/toast.svelte';
 	import { getSiteTitle } from '$lib/config/site';
+	import { formatApiError } from '$lib/utils/error';
 	import Icon from '@iconify/svelte';
 
 	// 🌐 1. 글로벌 사이트 기본 설정
@@ -40,10 +41,8 @@
 	let isLoading = $state(true);
 	let isSaving = $state(false);
 	let isGcRunning = $state(false);
-	/** @type {any} */
-	let lastGcResult = $state(null);
-	/** @type {Record<string, any>} */
-	let originalSettings = $state({});
+	let lastGcResult = $state<any>(null);
+	let originalSettings = $state<Record<string, any>>({});
 
 	/**
 	 * 🔄 백엔드 설정 데이터 로드
@@ -60,16 +59,15 @@
 				registerMode = regModeRes.register_mode;
 			}
 
-			/** @type {Record<string, any>} */
-			const configMap = {};
+			const configMap: Record<string, any> = {};
 			if (Array.isArray(configList)) {
-				configList.forEach((item) => {
+				configList.forEach((item: any) => {
 					configMap[item.key] = item.value;
 				});
 			}
 
 			// 안전한 문자열/불리언/숫자 파싱 헬퍼
-			const getStringValue = (val, defaultValue) => {
+			const getStringValue = (val: any, defaultValue: string): string => {
 				if (typeof val === 'object' && val !== null) {
 					return String(val.text || val.value || val.name || JSON.stringify(val));
 				}
@@ -135,8 +133,7 @@
 		isSaving = true;
 
 		try {
-			/** @type {Record<string, any>} */
-			const changedConfigs = {};
+			const changedConfigs: Record<string, any> = {};
 
 			if (siteTitle !== originalSettings.site_title) {
 				changedConfigs.site_title = siteTitle;
@@ -182,9 +179,9 @@
 			}
 
 			toast.success('전사 시스템 환경설정이 성공적으로 저장되었습니다.');
-		} catch (/** @type {any} */ e) {
+		} catch (e) {
 			console.error('❌ [Config] 설정 저장 실패:', e);
-			toast.error('설정 저장 중 오류가 발생했습니다: ' + (e.message || '서버 응답 오류'));
+			toast.error('설정 저장 중 오류가 발생했습니다: ' + formatApiError(e, '서버 응답 오류'));
 		} finally {
 			isSaving = false;
 		}
@@ -206,9 +203,9 @@
 			toast.success(
 				`가비지 컬렉션 완료! (태스크: ${res.deleted_tasks || 0}건, 세션: ${res.deleted_sessions || 0}건, 감사로그: ${res.deleted_audit_logs || 0}건 정리)`
 			);
-		} catch (/** @type {any} */ e) {
+		} catch (e) {
 			console.error('❌ [Config] GC 실행 실패:', e);
-			toast.error('가비지 컬렉션(GC) 실행 실패: ' + (e.message || '서버 오류'));
+			toast.error('가비지 컬렉션(GC) 실행 실패: ' + formatApiError(e, '서버 오류'));
 		} finally {
 			isGcRunning = false;
 		}

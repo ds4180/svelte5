@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (app)/v1/admin/user-manage/+page.svelte
 	 * @description [v4.5] 중소기업 오피스 전용 사원 관리 관제탑
@@ -15,9 +15,25 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import { getSiteTitle } from '$lib/config/site';
 	import { USER_ASSIGNABLE_RANK_LEVELS, getRankMeta } from '$lib/config/rank';
+	import { formatApiError } from '$lib/utils/error';
 	import Icon from '@iconify/svelte';
 
-	let users = $state([]);
+	interface AdminUserProfile {
+		is_active?: boolean;
+		rank_level?: number;
+		primary_group?: string | null;
+		employee_no?: string | null;
+	}
+
+	interface AdminUser {
+		id: number;
+		username: string;
+		real_name?: string | null;
+		email?: string | null;
+		profile?: AdminUserProfile;
+	}
+
+	let users = $state<AdminUser[]>([]);
 	let registerMode = $state('ADMIN_ONLY');
 	let loading = $state(true);
 	let searchQuery = $state('');
@@ -38,7 +54,7 @@
 
 	// 🔍 검색 및 탭 필터링
 	let tabUsers = $derived(
-		users.filter(u => {
+		users.filter((u) => {
 			const isActive = u.profile?.is_active !== false;
 			const rank = u.profile?.rank_level ?? 0;
 			if (activeTab === 'ALL') return isActive;
@@ -49,7 +65,7 @@
 	);
 
 	let filteredUsers = $derived(
-		tabUsers.filter(u => {
+		tabUsers.filter((u) => {
 			const q = searchQuery.toLowerCase();
 			const uname = (u.username || '').toLowerCase();
 			const rname = (u.real_name || '').toLowerCase();
@@ -63,9 +79,9 @@
 	// 📊 상태 통계
 	let stats = $derived({
 		total: users.length,
-		active: users.filter(u => u.profile?.is_active !== false).length,
-		pending: users.filter(u => u.profile?.is_active !== false && (u.profile?.rank_level ?? 0) === 0).length,
-		inactive: users.filter(u => u.profile?.is_active === false).length,
+		active: users.filter((u) => u.profile?.is_active !== false).length,
+		pending: users.filter((u) => u.profile?.is_active !== false && (u.profile?.rank_level ?? 0) === 0).length,
+		inactive: users.filter((u) => u.profile?.is_active === false).length,
 	});
 
 	async function loadUsers() {
@@ -79,7 +95,7 @@
 			registerMode = modeData?.register_mode || 'ADMIN_ONLY';
 		} catch (e) {
 			console.error('[UserManage] Load failed:', e);
-			toast.error(e.message || '사원 목록 조회에 실패했습니다.');
+			toast.error(formatApiError(e, '사원 목록 조회에 실패했습니다.'));
 		} finally {
 			loading = false;
 		}
@@ -87,11 +103,11 @@
 
 	onMount(loadUsers);
 
-	async function changeRank(userId, newRank) {
+	async function changeRank(userId: number, newRank: number) {
 		try {
 			const res = await api.adminUpdateUserRank(userId, newRank);
 			if (res.message === 'success') {
-				users = users.map(u => {
+				users = users.map((u) => {
 					if (u.id === userId) {
 						return { ...u, profile: { ...u.profile, rank_level: newRank } };
 					}
@@ -100,17 +116,17 @@
 				toast.success(`${res.username}님의 등급이 Lv.${newRank}(으)로 안전하게 변경되었습니다.`);
 			}
 		} catch (e) {
-			toast.error(e.message);
+			toast.error(formatApiError(e));
 		}
 	}
 
-	async function setRegisterMode(mode) {
+	async function setRegisterMode(mode: string) {
 		try {
 			const res = await api.adminUpdateRegisterMode(mode);
 			registerMode = res.register_mode;
 			toast.success(`가입 정책이 [${getModeLabel(mode)}] 모드로 변경되었습니다.`);
 		} catch (e) {
-			toast.error(e.message);
+			toast.error(formatApiError(e));
 		}
 	}
 
@@ -136,21 +152,21 @@
 				rank_level: 1
 			};
 		} catch (e) {
-			toast.error(e.message);
+			toast.error(formatApiError(e));
 		} finally {
 			isSubmitting = false;
 		}
 	}
 
 	// 🛡️ 소프트 삭제 (비활성화)
-	async function handleDeleteUser(user) {
+	async function handleDeleteUser(user: AdminUser) {
 		if (!confirm(`'${user.username}' (${user.real_name || '미지정'}) 계정을 소프트 삭제(비활성화)하시겠습니까?\n사원 데이터는 보존되며 즉시 로그인 및 권한이 차단됩니다.`)) {
 			return;
 		}
 
 		try {
 			await api.adminDeleteUser(user.id);
-			users = users.map(u => {
+			users = users.map((u) => {
 				if (u.id === user.id) {
 					return { ...u, profile: { ...u.profile, is_active: false, rank_level: 0 } };
 				}
@@ -158,19 +174,19 @@
 			});
 			toast.success(`'${user.username}' 계정이 안전하게 소프트 삭제(비활성화)되었습니다.`);
 		} catch (e) {
-			toast.error(e.message);
+			toast.error(formatApiError(e));
 		}
 	}
 
 	// 🔄 계정 복구 (재활성화)
-	async function handleRestoreUser(user) {
+	async function handleRestoreUser(user: AdminUser) {
 		if (!confirm(`'${user.username}' 계정을 재활성화(Lv.1 정회원 복귀)하시겠습니까?`)) {
 			return;
 		}
 
 		try {
 			await api.adminRestoreUser(user.id);
-			users = users.map(u => {
+			users = users.map((u) => {
 				if (u.id === user.id) {
 					return { ...u, profile: { ...u.profile, is_active: true, rank_level: 1 } };
 				}
@@ -178,20 +194,20 @@
 			});
 			toast.success(`'${user.username}' 계정이 정회원(Lv.1)으로 안전하게 복구되었습니다.`);
 		} catch (e) {
-			toast.error(e.message);
+			toast.error(formatApiError(e));
 		}
 	}
 
 	const rankLevels = USER_ASSIGNABLE_RANK_LEVELS;
 
-	function getRankInfo(level, isActive = true) {
+	function getRankInfo(level: number, isActive = true) {
 		if (!isActive) {
 			return { val: 0, role: 'INACTIVE', label: '퇴사/비활성', color: 'badge-ghost', desc: '계정 비활성화' };
 		}
 		return getRankMeta(level);
 	}
 
-	function getModeLabel(mode) {
+	function getModeLabel(mode: string) {
 		if (mode === 'ADMIN_ONLY') return '관리자 직접 등록만 허용 (폐쇄형 오피스)';
 		if (mode === 'APPROVAL') return '가입 신청 후 관리자 승인제 (권장)';
 		if (mode === 'OPEN') return '자유 가입 (공개형)';

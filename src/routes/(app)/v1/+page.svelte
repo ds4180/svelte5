@@ -162,7 +162,10 @@
 		maintainAspectRatio: false,
 		cutout: '70%',
 		plugins: {
-			legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11, weight: 'bold' } } }
+			legend: {
+				position: /** @type {'bottom'} */ ('bottom'),
+				labels: { boxWidth: 10, font: { size: 11, weight: /** @type {'bold'} */ ('bold') } }
+			}
 		}
 	};
 
@@ -215,7 +218,7 @@
 						callback: (/** @type {any} */ v) => `${v}%`
 					}
 				},
-				x: { ticks: { font: { size: 10, weight: 'bold' } }, grid: { display: false } }
+				x: { ticks: { font: { size: 10, weight: /** @type {'bold'} */ ('bold') } }, grid: { display: false } }
 			}
 		};
 	});
@@ -238,13 +241,13 @@
 	}));
 
 	const categoryChartOptions = {
-		indexAxis: 'y',
+		indexAxis: /** @type {'y'} */ ('y'),
 		responsive: true,
 		maintainAspectRatio: false,
 		plugins: { legend: { display: false } },
 		scales: {
 			x: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } },
-			y: { ticks: { font: { size: 11, weight: 'bold' } }, grid: { display: false } }
+			y: { ticks: { font: { size: 11, weight: /** @type {'bold'} */ ('bold') } }, grid: { display: false } }
 		}
 	};
 

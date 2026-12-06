@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * Pagination.svelte
 	 * @description 공용 페이지네이션 컴포넌트 (SPA 콜백 모드 + URL 링크 모드 겸용)
@@ -16,17 +16,23 @@
 		size = 10,
 		keyword = '',
 		onPageChange = undefined
+	}: {
+		total?: number;
+		currentPage?: number;
+		size?: number;
+		keyword?: string;
+		onPageChange?: ((page: number) => void) | undefined;
 	} = $props();
 
 	const totalPages = $derived(Math.max(1, Math.ceil(total / Math.max(1, size))));
 
-	const getUrl = (page) => {
+	const getUrl = (page: number) => {
 		const params = new URLSearchParams({ page: String(page) });
 		if (keyword) params.set('keyword', keyword);
 		return `?${params.toString()}`;
 	};
 
-	function handleSelect(page) {
+	function handleSelect(page: number) {
 		if (page < 0 || page >= totalPages || page === currentPage) return;
 		onPageChange?.(page);
 	}

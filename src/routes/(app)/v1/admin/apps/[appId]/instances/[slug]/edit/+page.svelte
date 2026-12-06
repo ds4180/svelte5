@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (app)/v1/admin/apps/[appId]/instances/[slug]/edit/+page.svelte
 	 * @description 기존 인스턴스(게시판) 정보 및 동적 필드 수정
@@ -10,16 +10,49 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import Icon from '@iconify/svelte';
 
-	const appId = $derived(page.params.appId);
-	const slug = $derived(page.params.slug);
+	interface SchemaField {
+		type?: string;
+		label?: string;
+		description?: string;
+		icon?: string;
+		placeholder?: string;
+		required?: boolean;
+		default?: any;
+		options?: Array<{ value: string; label: string }>;
+		[key: string]: any;
+	}
+
+	interface AppInfo {
+		title?: string;
+		description?: string;
+		config_schema?: Record<string, SchemaField>;
+		[key: string]: any;
+	}
+
+	interface FieldDef {
+		label: string;
+		key: string;
+		type: string;
+		required: boolean;
+		placeholder: string;
+		options_text?: string;
+	}
+
+	interface CustomOption {
+		key: string;
+		value: any;
+	}
+
+	const appId = $derived(page.params.appId ?? '');
+	const slug = $derived(page.params.slug ?? '');
 
 	let isSaving = $state(false);
 	let isReady = $state(false);
-	let appInfo = $state(null);
-	let configSchema = $state({});
-	let formData = $state({});
-	let customOptions = $state([]); // 주입된 JSONB 설정값들 리스트
-	let originalBoard = $state(null);
+	let appInfo = $state<AppInfo | null>(null);
+	let configSchema = $state<Record<string, SchemaField>>({});
+	let formData = $state<Record<string, any>>({});
+	let customOptions = $state<CustomOption[]>([]); // 주입된 JSONB 설정값들 리스트
+	let originalBoard = $state<Record<string, any> | null>(null);
 
 	async function loadData() {
 		try {
@@ -28,7 +61,7 @@
 
 			if (appId === 'board') {
 				const boards = await api.adminGetBoards();
-				originalBoard = boards.find(b => b.slug === slug);
+				originalBoard = boards.find((b: Record<string, any>) => b.slug === slug) ?? null;
 				
 				if (!originalBoard) throw new Error('인스턴스를 찾을 수 없습니다.');
 
@@ -59,7 +92,7 @@
 			
 			isReady = true;
 		} catch (e) {
-			toast.error(e.message);
+			toast.error(e instanceof Error ? e.message : String(e));
 		}
 	}
 
@@ -67,8 +100,19 @@
 		customOptions = [...customOptions, { key: '', value: '' }];
 	}
 
-	function removeOption(idx) {
+	function removeOption(idx: number) {
 		customOptions = customOptions.filter((_, i) => i !== idx);
+	}
+
+	function addFieldDef() {
+		formData.fields_def = [
+			...(formData.fields_def || []),
+			{ label: '', key: '', type: 'text', required: false, placeholder: '' }
+		];
+	}
+
+	function removeFieldDef(index: number) {
+		formData.fields_def = (formData.fields_def || []).filter((_: FieldDef, i: number) => i !== index);
 	}
 
 	onMount(loadData);
@@ -76,8 +120,8 @@
 	async function handleUpdate() {
 		// --- [데이터 정제: Base 필드와 Options(JSONB) 필드 분리] ---
 		const baseFields = ['id', 'slug', 'name', 'description', 'layout_type', 'items_per_page', 'fields_def', 'is_active', 'create_date'];
-		const refinedData = {};
-		const options = {};
+		const refinedData: Record<string, any> = {};
+		const options: Record<string, any> = {};
 
 		// 1. 기본 폼 데이터 분류
 		for (const [key, value] of Object.entries(formData)) {
@@ -98,13 +142,13 @@
 
 		isSaving = true;
 		try {
-			if (appId === 'board') {
+			if (appId === 'board' && originalBoard) {
 				await api.adminUpdateBoard(originalBoard.id, refinedData);
 				toast.success('인스턴스 설정이 업데이트되었습니다.');
 				goto(`/v1/admin/apps/${appId}/instances`);
 			}
 		} catch (e) {
-			toast.error(e.message);
+			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
 			isSaving = false;
 		}

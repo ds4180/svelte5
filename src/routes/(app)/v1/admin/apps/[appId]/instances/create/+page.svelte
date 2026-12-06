@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (app)/v1/admin/apps/[appId]/instances/create/+page.svelte
 	 * @description API의 config_schema를 참조하여 동적으로 폼을 구성하는 인스턴스 생성 마법사
@@ -10,14 +10,47 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import Icon from '@iconify/svelte';
 
-	const appId = $derived(page.params.appId);
+	interface SchemaField {
+		type?: string;
+		label?: string;
+		description?: string;
+		icon?: string;
+		placeholder?: string;
+		required?: boolean;
+		default?: any;
+		options?: Array<{ value: string; label: string }>;
+		[key: string]: any;
+	}
+
+	interface AppInfo {
+		title?: string;
+		description?: string;
+		config_schema?: Record<string, SchemaField>;
+		[key: string]: any;
+	}
+
+	interface FieldDef {
+		label: string;
+		key: string;
+		type: string;
+		required: boolean;
+		placeholder: string;
+		options_text?: string;
+	}
+
+	interface CustomOption {
+		key: string;
+		value: any;
+	}
+
+	const appId = $derived(page.params.appId ?? '');
 
 	let isSaving = $state(false);
 	let isReady = $state(false);
-	let appInfo = $state(null);
-	let configSchema = $state({});
-	let formData = $state({});
-	let customOptions = $state([]); // 사용자가 수동으로 주입할 Key-Value 리스트 (JSONB용)
+	let appInfo = $state<AppInfo | null>(null);
+	let configSchema = $state<Record<string, SchemaField>>({});
+	let formData = $state<Record<string, any>>({});
+	let customOptions = $state<CustomOption[]>([]); // 사용자가 수동으로 주입할 Key-Value 리스트 (JSONB용)
 
 	async function loadSchema() {
 		try {
@@ -37,7 +70,7 @@
 			}
 
 			// 스키마를 바탕으로 formData 초기화 (UI용 필드만 추출: type 속성이 있는 것)
-			const initialData = {};
+			const initialData: Record<string, any> = {};
 			for (const [key, field] of Object.entries(configSchema)) {
 				if (!field.type) continue; // instance_info 같은 시스템 메타데이터 무시
 				initialData[key] = field.default !== undefined ? field.default : (field.type === 'number' ? 0 : '');
@@ -60,19 +93,19 @@
 		customOptions = [...customOptions, { key: '', value: '' }];
 	}
 
-	function removeOption(idx) {
+	function removeOption(idx: number) {
 		customOptions = customOptions.filter((_, i) => i !== idx);
 	}
 
 	function addFieldDef() {
 		formData.fields_def = [
-			...formData.fields_def,
+			...(formData.fields_def || []),
 			{ label: '', key: '', type: 'text', required: false, placeholder: '' }
 		];
 	}
 
-	function removeFieldDef(index) {
-		formData.fields_def = formData.fields_def.filter((_, i) => i !== index);
+	function removeFieldDef(index: number) {
+		formData.fields_def = (formData.fields_def || []).filter((_: FieldDef, i: number) => i !== index);
 	}
 
 	onMount(loadSchema);
@@ -80,8 +113,8 @@
 	async function handleCreate() {
 		// --- [데이터 정제: Base 필드와 Options(JSONB) 필드 분리] ---
 		const baseFields = ['slug', 'name', 'description', 'layout_type', 'items_per_page', 'fields_def', 'is_active'];
-		const refinedData = {};
-		const options = {};
+		const refinedData: Record<string, any> = {};
+		const options: Record<string, any> = {};
 
 		// 1. 기본 폼 데이터 분류
 		for (const [key, value] of Object.entries(formData)) {
@@ -119,7 +152,7 @@
 				goto(`/v1/admin/apps/${appId}/instances`);
 			}
 		} catch (e) {
-			toast.error(e.message);
+			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
 			isSaving = false;
 		}

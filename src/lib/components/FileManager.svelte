@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file lib/components/FileManager.svelte
 	 * @description [v3.3] 미니 미디어 센터 (Private 전용) - 미디어 마스터 레이아웃 기반 개인 파일 업로드·삭제·리스트 관리
@@ -33,12 +33,12 @@
 	const basePath = $derived(sub_path || (userId ? `USERS/${userId}` : ''));
 
 	// --- [States] ---
-	let folders = $state([]);
-	let recursiveFiles = $state([]);
+	let folders = $state<any[]>([]);
+	let recursiveFiles = $state<any[]>([]);
 	let isLoadingMedia = $state(true);
 
-	let selectedAsset = $state(null);
-	let uploadedInSession = $state([]);
+	let selectedAsset = $state<any>(null);
+	let uploadedInSession = $state<any[]>([]);
 
 	// 탐색기 상태
 	let currentSubPath = $state('');
@@ -46,8 +46,8 @@
 	let isRecursive = $state(true);
 
 	// 다중 선택 관리 (Set Reassignment for Svelte 5 Reactivity)
-	let selectedIds = $state(new Set());
-	let selectedFolders = $state(new Set());
+	let selectedIds = $state(new Set<string | number>());
+	let selectedFolders = $state(new Set<string>());
 
 	// --- [Functions] ---
 	async function handleUploadSuccess() {
@@ -77,13 +77,13 @@
 		}
 	}
 
-	function toggleSelect(id) {
+	function toggleSelect(id: string | number) {
 		if (selectedIds.has(id)) selectedIds.delete(id);
 		else selectedIds.add(id);
 		selectedIds = new Set(selectedIds);
 	}
 
-	function toggleFolderSelect(path) {
+	function toggleFolderSelect(path: string) {
 		if (selectedFolders.has(path)) selectedFolders.delete(path);
 		else selectedFolders.add(path);
 		selectedFolders = new Set(selectedFolders);
@@ -95,8 +95,8 @@
 			selectedIds = new Set();
 			selectedFolders = new Set();
 		} else {
-			const newIds = new Set();
-			const newFolders = new Set();
+			const newIds = new Set<string | number>();
+			const newFolders = new Set<string>();
 			recursiveFiles.forEach((f) => newIds.add(f.id));
 			folders.forEach((f) => newFolders.add(f.path));
 			selectedIds = newIds;
@@ -142,7 +142,7 @@
 		}
 	}
 
-	async function deleteSingleFolder(folderPath, folderName) {
+	async function deleteSingleFolder(folderPath: string, folderName: string) {
 		if (!confirm(`정말로 '${folderName}' 폴더와 내부 파일을 모두 삭제하시겠습니까?`)) return;
 		try {
 			await fastApi('POST', '/api/media/admin/bulk-delete', {
@@ -158,7 +158,7 @@
 		}
 	}
 
-	async function deleteSingleAsset(id) {
+	async function deleteSingleAsset(id: string | number) {
 		if (!confirm('정말로 이 파일을 삭제하시겠습니까?')) return;
 		try {
 			await fastApi('POST', `/api/media/delete/${id}`);
@@ -169,15 +169,15 @@
 		}
 	}
 
-	async function downloadSingleFile(asset, size = null) {
+	async function downloadSingleFile(asset: any, size: string | null = null) {
 		try {
 			await downloadMediaAssetBlob(PUBLIC_SERVER_URL, asset, size);
 		} catch (err) {
-			toast.error('다운로드 실패: ' + (err.message || '오류'));
+			toast.error('다운로드 실패: ' + (err instanceof Error ? err.message : '오류'));
 		}
 	}
 
-	function enterFolder(path) {
+	function enterFolder(path: string) {
 		currentSubPath = path;
 		loadMedia();
 	}
@@ -191,7 +191,7 @@
 		loadMedia();
 	}
 
-	function getFileRelativePath(filePath) {
+	function getFileRelativePath(filePath: string) {
 		const prefix = `${tier}/${currentSubPath}`.replace(/\/$/, '') + '/';
 		if (filePath.startsWith(prefix)) {
 			const relative = filePath.substring(prefix.length);

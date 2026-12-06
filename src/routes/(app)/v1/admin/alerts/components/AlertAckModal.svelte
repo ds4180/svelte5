@@ -1,15 +1,40 @@
-<script>
+<script lang="ts">
 	import Icon from '@iconify/svelte';
 	import * as api from '$lib/api/admin';
 	import { toast } from '$lib/runes/toast.svelte';
 	import { formatApiError } from '$lib/utils/error';
 
+	interface AckUser {
+		real_name?: string | null;
+		username: string;
+		phone?: string | null;
+		confirmed_at?: string | null;
+	}
+
+	interface AckStats {
+		total_count: number;
+		confirmed_count: number;
+		pending_count: number;
+		confirm_rate: number;
+		pending_users: AckUser[];
+		confirmed_users: AckUser[];
+	}
+
+	interface AlertItem {
+		id: number;
+		target_group?: string | null;
+		message?: string;
+	}
+
 	let {
 		isOpen = $bindable(false),
 		alertItem = null
+	}: {
+		isOpen?: boolean;
+		alertItem?: AlertItem | null;
 	} = $props();
 
-	let ackStats = $state(null);
+	let ackStats = $state<AckStats | null>(null);
 	let ackLoading = $state(false);
 	let ackTab = $state('pending'); // 'pending' | 'confirmed'
 

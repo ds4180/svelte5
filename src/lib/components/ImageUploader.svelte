@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * [MediaEngine 전용 스마트 업로더 v2.0]
 	 * - 새로운 MediaAsset 엔진(/api/media/upload)과 100% 호환됩니다.
@@ -25,20 +25,32 @@
 		allowPersonalPicker = true,
 		onlyImages = false,
 		onUpload = undefined,     
-		uploadedAssets = $bindable([]),
-		uploadedFiles = $bindable([])
+		uploadedAssets = $bindable<any[]>([]),
+		uploadedFiles = $bindable<any[]>([])
+	}: {
+		multiple?: boolean;
+		app_id?: string;
+		target_id?: string | number | null;
+		access_level?: string;
+		sub_path?: string;
+		allowPersonalPicker?: boolean;
+		onlyImages?: boolean;
+		onUpload?: ((assets: any) => any) | undefined;
+		uploadedAssets?: any[];
+		uploadedFiles?: any[];
 	} = $props();
 
 	let showPersonalPicker = $state(false);
 
 	// --- [내부 상태 관리] ---
-	let files = $state([]);           
-	let previewUrls = $state([]);     
+	let files = $state<File[]>([]);           
+	let previewUrls = $state<string[]>([]);     
 	let isLoading = $state(false);    
 	let errorMessage = $state('');
 
-	function handleFileChange(e) {
-		const selectedFiles = Array.from(e.target.files);
+	function handleFileChange(e: Event) {
+		const target = e.target as HTMLInputElement;
+		const selectedFiles = Array.from(target.files || []);
 		files = multiple ? [...files, ...selectedFiles] : selectedFiles;
 		updatePreviews();
 	}
@@ -48,14 +60,14 @@
 		previewUrls = files.map((file) => URL.createObjectURL(file));
 	}
 
-	function removeSelected(index) {
+	function removeSelected(index: number) {
 		const url = previewUrls[index];
 		if (url) URL.revokeObjectURL(url);
 		files = files.filter((_, i) => i !== index);
 		previewUrls = previewUrls.filter((_, i) => i !== index);
 	}
 
-	function removeAsset(id) {
+	function removeAsset(id: string | number) {
 		uploadedAssets = uploadedAssets.filter((a) => a.id !== id);
 		uploadedFiles = uploadedFiles.filter((a) => a.id !== id);
 	}
@@ -104,7 +116,7 @@
 	 *   PUBLIC/PROTECTED 등 공용 대상이면 서비스 영역으로 안전 복사(Publish)합니다.
 	 * @param {any[]} pickedAssets
 	 */
-	async function handlePersonalPicked(pickedAssets) {
+	async function handlePersonalPicked(pickedAssets: any[]) {
 		if (!Array.isArray(pickedAssets) || pickedAssets.length === 0) return;
 		isLoading = true;
 		errorMessage = '';

@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (app)/v1/admin/services/binding/+page.svelte
 	 * @description 앱 인스턴스(게시판 등)와 서비스 번들(Instance)을 연결하는 매핑 페이지
@@ -6,11 +6,26 @@
 	import { onMount } from 'svelte';
 	import * as api from '$lib/api/admin';
 	import { toast } from '$lib/runes/toast.svelte';
+	import { formatApiError } from '$lib/utils/error';
 	import Icon from '@iconify/svelte';
 	import { fade, fly } from 'svelte/transition';
 
-	let boards = $state([]);
-	let serviceInstances = $state([]);
+	interface BoardItem {
+		id: number;
+		name: string;
+		slug: string;
+		service_instance_id?: number | null;
+		[key: string]: any;
+	}
+
+	interface ServiceInstanceItem {
+		id: number;
+		name: string;
+		service_app_ids?: any[];
+	}
+
+	let boards = $state<BoardItem[]>([]);
+	let serviceInstances = $state<ServiceInstanceItem[]>([]);
 	let loading = $state(true);
 
 	async function loadData() {
@@ -23,7 +38,7 @@
 			boards = b;
 			serviceInstances = i;
 		} catch (err) {
-			toast.error(err.message);
+			toast.error(formatApiError(err));
 		} finally {
 			loading = false;
 		}
@@ -31,10 +46,10 @@
 
 	onMount(loadData);
 
-	async function updateBinding(boardId, instanceId) {
+	async function updateBinding(boardId: number, instanceId: string) {
 		try {
 			// 기존 보드 정보를 찾아서 service_instance_id만 업데이트
-			const board = boards.find(b => b.id === boardId);
+			const board = boards.find((b) => b.id === boardId);
 			if (!board) return;
 
 			await api.adminUpdateBoard(boardId, {
@@ -47,7 +62,7 @@
 			toast.success('서비스 바인딩이 업데이트되었습니다.');
 			loadData();
 		} catch (err) {
-			toast.error(err.message);
+			toast.error(formatApiError(err));
 		}
 	}
 </script>
@@ -94,7 +109,7 @@
 						<Icon icon="ph:link-bold" class="hidden text-slate-200 md:block" />
 						<select 
 							value={board.service_instance_id || ''} 
-							onchange={(e) => updateBinding(board.id, e.target.value)}
+							onchange={(e) => updateBinding(board.id, e.currentTarget.value)}
 							class="h-14 w-full rounded-2xl border-2 border-slate-100 bg-slate-50 px-6 font-black text-slate-900 focus:border-blue-600 focus:outline-none md:w-64"
 						>
 							<option value="">서비스 없음 (Clean)</option>

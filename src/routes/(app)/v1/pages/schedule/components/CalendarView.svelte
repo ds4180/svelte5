@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
     /**
      * @file CalendarView.svelte
      * @description [v1.0] 일정 관리를 위한 프리미엄 캘린더 뷰 (Colocated)
@@ -13,6 +13,11 @@
         initialDateStr = null,
         onDateClick = () => {},
         onScheduleClick = () => {}
+    }: {
+        schedules?: any[];
+        initialDateStr?: string | null;
+        onDateClick?: (date: Date) => void;
+        onScheduleClick?: (schedule: any) => void;
     } = $props();
 
     const baseDate = parseDateStrAsLocalDate(untrack(() => initialDateStr) ?? getKstTimeSnapshot().dateStr);
@@ -80,7 +85,7 @@
         currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
     }
 
-    function isToday(date) {
+    function isToday(date: Date) {
         return date.getDate() === todayDate.getDate() &&
                date.getMonth() === todayDate.getMonth() &&
                date.getFullYear() === todayDate.getFullYear();

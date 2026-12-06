@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (app)/v1/admin/apps/[appId]/instances/+page.svelte
 	 * @description 특정 앱 엔진의 인스턴스(게시판 등) 목록 관리
@@ -9,11 +9,28 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import Icon from '@iconify/svelte';
 
-	const appId = $derived(page.params.appId);
+	interface AppInfo {
+		title?: string;
+		description?: string;
+		frontend_route?: string;
+		[key: string]: any;
+	}
 
-	let instances = $state([]);
+	interface InstanceItem {
+		slug: string;
+		title?: string;
+		name?: string;
+		description?: string;
+		layout_type?: string;
+		status?: string;
+		[key: string]: any;
+	}
+
+	const appId = $derived(page.params.appId ?? '');
+
+	let instances = $state<InstanceItem[]>([]);
 	let loading = $state(true);
-	let appInfo = $state(null);
+	let appInfo = $state<AppInfo | null>(null);
 
 	async function loadData() {
 		loading = true;
@@ -38,7 +55,7 @@
 				instances = [];
 			}
 		} catch (e) {
-			toast.error(e.message);
+			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
 			loading = false;
 		}

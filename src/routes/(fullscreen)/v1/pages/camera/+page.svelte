@@ -98,6 +98,7 @@
 
 	// 해상도 프리셋 ('4k' | 'fhd' | 'hd' | 'sd')
 	let selectedResolution = $state('fhd');
+	/** @type {Record<string, { label: string, width: number, height: number }>} */
 	const resolutionPresets = {
 		'4k': { label: '4K UHD (2160p)', width: 3840, height: 2160 },
 		'fhd': { label: 'Full HD (1080p)', width: 1920, height: 1080 },
@@ -130,6 +131,7 @@
 
 	// 실시간 비디오 필터 (기본 원본 'none' 고정)
 	let selectedFilter = $state('none');
+	/** @type {Record<string, string>} */
 	const filterStyles = {
 		none: '',
 		vivid: 'contrast(1.2) saturate(1.3)',
@@ -352,11 +354,13 @@
 		await startCamera();
 	}
 
+	/** @param {string} deviceId */
 	async function onSelectCamera(deviceId) {
 		selectedCameraId = deviceId;
 		await startCamera();
 	}
 
+	/** @param {string} resKey */
 	async function onSelectResolution(resKey) {
 		selectedResolution = resKey;
 		await startCamera();
@@ -378,6 +382,7 @@
 		}
 	}
 
+	/** @param {number | string} zoomVal */
 	async function onZoomChange(zoomVal) {
 		currentZoom = Number(zoomVal);
 		if (!mediaStream || !zoomSupported) return;
@@ -414,6 +419,8 @@
 
 	/**
 	 * 사진을 사내 공식 미디어 엔진(/api/media/upload)을 통해 로그인 유저의 '내 파일함 (PRIVATE/USERS/{id})'으로 업로드
+	 * @param {string | null} photoUrl
+	 * @param {string} [fileName]
 	 */
 	async function uploadPhotoToServer(photoUrl, fileName) {
 		if (!photoUrl) return null;
@@ -619,6 +626,7 @@
 		}
 	}
 
+	/** @param {string} data */
 	function handleQrFound(data) {
 		if (scannedQrResult === data) return;
 		scannedQrResult = data;
@@ -627,7 +635,11 @@
 		toast.success(`QR 코드 감지: ${data.slice(0, 30)}...`);
 	}
 
-	// 클립보드 복사 헬퍼
+	/**
+	 * 클립보드 복사 헬퍼
+	 * @param {string} text
+	 * @param {string} [label]
+	 */
 	function copyToClipboard(text, label = '주소') {
 		if (navigator.clipboard) {
 			navigator.clipboard.writeText(text);

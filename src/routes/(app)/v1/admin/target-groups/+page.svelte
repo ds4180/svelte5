@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file (app)/v1/admin/target-groups/+page.svelte
 	 * @description 메시징·알림 타겟팅용 임시/동적 그룹 관리 (Redis 기반 초고속 집합 연산)
@@ -25,9 +25,26 @@
 		adminGetGroupMembers
 	} from '$lib/api/admin';
 
+	interface TargetGroup {
+		name: string;
+		type: string;
+		count: number;
+		desc?: string | null;
+		created_at?: string | null;
+		updated_at?: string | null;
+	}
+
+	interface TargetGroupUser {
+		id: number;
+		username: string;
+		real_name?: string | null;
+		primary_group?: string | null;
+		rank_level?: number;
+	}
+
 	// 1. 핵심 상태 관리
-	let groups = $state([]);
-	let users = $state([]);
+	let groups = $state<TargetGroup[]>([]);
+	let users = $state<TargetGroupUser[]>([]);
 	let loading = $state(true);
 	let isRefreshing = $state(false);
 	let activeTab = $state('list'); // 'list' | 'manual' | 'combine'
@@ -37,7 +54,7 @@
 
 	// 수동 그룹 생성용
 	let manualGroupName = $state('');
-	let selectedUserIds = $state([]);
+	let selectedUserIds = $state<number[]>([]);
 	let userSearchQuery = $state('');
 	let isCreatingManual = $state(false);
 
@@ -45,32 +62,32 @@
 	let combineResultName = $state('');
 	let combineOp = $state('INTERSECT'); // 'INTERSECT' | 'DIFF' | 'UNION'
 	let baseGroup = $state('');
-	let targetGroups = $state([]);
+	let targetGroups = $state<string[]>([]);
 	let isCombining = $state(false);
 
 	// 멤버 확인 모달 상태
 	let isMembersModalOpen = $state(false);
-	let activeGroupForMembers = $state(null);
-	let groupMembers = $state([]);
+	let activeGroupForMembers = $state<TargetGroup | null>(null);
+	let groupMembers = $state<TargetGroupUser[]>([]);
 	let isLoadingMembers = $state(false);
 	let memberSearchQuery = $state('');
 
 	// 삭제 확인 모달 상태
 	let isDeleteModalOpen = $state(false);
-	let groupToDelete = $state(null);
+	let groupToDelete = $state<TargetGroup | null>(null);
 	let isDeleting = $state(false);
 
 	// 2. 파생 통계 (4대 핵심 관제 지표 및 분류)
-	let dynamicGroups = $derived(groups.filter(g => g.type === 'dynamic'));
-	let manualGroups = $derived(groups.filter(g => g.type === 'manual'));
-	let combinedGroups = $derived(groups.filter(g => g.type === 'combined'));
+	let dynamicGroups = $derived(groups.filter((g) => g.type === 'dynamic'));
+	let manualGroups = $derived(groups.filter((g) => g.type === 'manual'));
+	let combinedGroups = $derived(groups.filter((g) => g.type === 'combined'));
 	let totalTargetsCount = $derived(groups.reduce((acc, cur) => acc + (cur.count || 0), 0));
 
 	const fetchGroups = async () => {
 		try {
 			groups = await adminGetGroups();
 		} catch (e) {
-			toast.error('그룹 목록 로드 실패: ' + (e.message || '오류가 발생했습니다.'));
+			toast.error('그룹 목록 로드 실패: ' + formatApiError(e, '오류가 발생했습니다.'));
 		}
 	};
 
@@ -159,7 +176,7 @@
 	};
 
 	// 그룹 삭제 확인 및 실행
-	function openDeleteModal(group) {
+	function openDeleteModal(group: TargetGroup) {
 		groupToDelete = group;
 		isDeleteModalOpen = true;
 	}
@@ -181,7 +198,7 @@
 	};
 
 	// 소속 사원 명단 모달 오픈
-	async function openMembersModal(group) {
+	async function openMembersModal(group: TargetGroup) {
 		activeGroupForMembers = group;
 		isMembersModalOpen = true;
 		isLoadingMembers = true;
@@ -197,7 +214,7 @@
 	}
 
 	const filteredUsers = $derived(
-		users.filter(u => 
+		users.filter((u) => 
 			u.username.toLowerCase().includes(userSearchQuery.toLowerCase()) || 
 			(u.real_name && u.real_name.toLowerCase().includes(userSearchQuery.toLowerCase())) ||
 			(u.primary_group && u.primary_group.toLowerCase().includes(userSearchQuery.toLowerCase()))
@@ -205,14 +222,14 @@
 	);
 
 	const filteredGroupMembers = $derived(
-		groupMembers.filter(m =>
+		groupMembers.filter((m) =>
 			m.username.toLowerCase().includes(memberSearchQuery.toLowerCase()) ||
 			(m.real_name && m.real_name.toLowerCase().includes(memberSearchQuery.toLowerCase())) ||
 			(m.primary_group && m.primary_group.toLowerCase().includes(memberSearchQuery.toLowerCase()))
 		)
 	);
 
-	function getGroupBadge(type) {
+	function getGroupBadge(type: string) {
 		switch(type) {
 			case 'dynamic':
 				return { label: '자동 연산 (Dynamic)', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: 'ph:lightning-bold' };

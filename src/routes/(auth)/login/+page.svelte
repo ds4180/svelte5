@@ -1,18 +1,17 @@
-<script>
+<script lang="ts">
 	/**
 	 * @file login/+page.svelte (고시인성 에러 표시 & 비밀번호 자동 초기화 적용 버전)
 	 */
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '@sveltejs/kit';
 	import { onMount, tick } from 'svelte';
 	import Error from '$lib/components/Error.svelte';
 
 	let { form } = $props();
 	let loading = $state(false);
 	let password = $state('');
-	/** @type {HTMLInputElement | null} */
-	let usernameInput = $state(null);
-	/** @type {HTMLInputElement | null} */
-	let passwordInput = $state(null);
+	let usernameInput = $state<HTMLInputElement | null>(null);
+	let passwordInput = $state<HTMLInputElement | null>(null);
 	// 연속 실패 시에도 에러 박스 흔들림(Shake) 애니메이션이 매번 재실행되도록 카운터 키 관리
 	let errorKey = $state(0);
 	let hasPasswordError = $state(false);
@@ -22,7 +21,7 @@
 		usernameInput?.focus();
 	});
 
-	function handleSubmit() {
+	const handleSubmit: SubmitFunction = () => {
 		loading = true;
 		// 🔔 로그인 버튼 클릭(사용자 제스처)과 동시에 아직 푸시 권한이 'default'라면 즉시 허용 창 호출
 		if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {

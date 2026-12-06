@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	/**
 	 * ============================================================================
 	 * [동적 앱 엔진 런처 페이지 (+page.svelte)]
@@ -21,8 +21,9 @@
 	import * as Engines from '$lib'; // $lib/index.ts 에 등록된 모든 앱 엔진 컴포넌트 맵
 	import { fade } from 'svelte/transition';
 
-	/** @type {import('./$types').PageData} */
-	let { data } = $props();
+	let { data }: { data: import('./$types').PageData } = $props();
+
+	const engineMap = Engines as Record<string, any>;
 
 	// ----------------------------------------------------------------------------
 	// [1단계: 반응형 대상 컴포넌트 결정 ($derived)]
@@ -30,7 +31,7 @@
 	// URL이 바뀌어 data.appInfo 가 변경되면, Svelte 5가 스스로 감지하여
 	// 실행할 컴포넌트를 즉시 다시 찾아냅니다. (반응성 복원!)
 	let TargetComponent = $derived(
-		data.appInfo?.main_component ? Engines[data.appInfo.main_component] : null
+		data.appInfo?.main_component ? engineMap[data.appInfo.main_component] : null
 	);
 </script>
 

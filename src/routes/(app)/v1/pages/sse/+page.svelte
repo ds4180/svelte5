@@ -1,18 +1,16 @@
-<script>
+<script lang="ts">
 	import { onDestroy } from 'svelte';
 	import Icon from '@iconify/svelte';
 
-	/** @typedef {{ id: string, event: string, data: any, receivedAt: string }} SseLogItem */
+	type SseLogItem = { id: string; event: string; data: any; receivedAt: string };
 
 	let status = $state('IDLE'); // IDLE | CONNECTING | OPEN | CLOSED | ERROR
 	let eventCount = $state(10);
 	let progress = $state(0);
-	/** @type {SseLogItem[]} */
-	let logs = $state([]);
-	/** @type {EventSource | null} */
-	let es = null;
+	let logs = $state<SseLogItem[]>([]);
+	let es: EventSource | null = null;
 
-	function appendLog(event, rawData, id = '-') {
+	function appendLog(event: string, rawData: string, id = '-') {
 		let parsed = rawData;
 		try {
 			parsed = JSON.parse(rawData);

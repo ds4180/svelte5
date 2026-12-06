@@ -1,12 +1,21 @@
-<script>
+<script lang="ts">
     /**
      * @file RecurrenceEditor.svelte
      * @description [v1.0] 일정 반복 설정을 위한 복잡한 UI 컴포넌트 (Colocated)
      */
     import Icon from '@iconify/svelte';
 
+    type RecurrenceState = {
+        freq: string;
+        interval: number;
+        byDay: string[];
+        byMonthDay: number | null;
+        until: string | null;
+        count: number | null;
+    };
+
     let { 
-        recurrence = $bindable({
+        recurrence = $bindable<RecurrenceState>({
             freq: 'NONE', // NONE, DAILY, WEEKLY, MONTHLY, YEARLY
             interval: 1,
             byDay: [], // ['MO', 'TU', ...]
@@ -14,7 +23,7 @@
             until: null,
             count: null
         }) 
-    } = $props();
+    }: { recurrence?: RecurrenceState } = $props();
 
     const days = [
         { label: '월', value: 'MO' },
@@ -34,9 +43,9 @@
         { label: '매년', value: 'YEARLY' }
     ];
 
-    function toggleDay(day) {
+    function toggleDay(day: string) {
         if (recurrence.byDay.includes(day)) {
-            recurrence.byDay = recurrence.byDay.filter(d => d !== day);
+            recurrence.byDay = recurrence.byDay.filter((d) => d !== day);
         } else {
             recurrence.byDay = [...recurrence.byDay, day];
         }

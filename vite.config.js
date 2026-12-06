@@ -10,6 +10,7 @@ import path from 'node:path';
  */
 function servePublicUploadsDev() {
 	const publicRoot = path.resolve(process.env.UPLOAD_DIR || '/app/uploads', 'PUBLIC');
+	/** @type {Record<string, string>} */
 	const MIME_BY_EXT = {
 		'.pdf': 'application/pdf',
 		'.html': 'text/html; charset=utf-8',
@@ -32,6 +33,7 @@ function servePublicUploadsDev() {
 
 	return {
 		name: 'serve-public-uploads-dev',
+		/** @param {import('vite').ViteDevServer} server */
 		configureServer(server) {
 			server.middlewares.use('/api/uploads/PUBLIC', (req, res, next) => {
 				if (req.method !== 'GET' && req.method !== 'HEAD') return next();
