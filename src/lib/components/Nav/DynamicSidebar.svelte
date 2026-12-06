@@ -9,6 +9,7 @@
 	import { getAuthContext } from '$lib/runes/auth.svelte';
 	import { miniappStore } from '$lib/runes/miniapps.svelte';
 	import { createLogoutSubmitHandler } from '$lib/utils/logout';
+	import { SHELL_ROUTES, getMiniappsTabRoute } from '$lib/config/navigation';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 
@@ -37,7 +38,7 @@
 
 	/** @param {string} tab */
 	function navigateTo(tab) {
-		goto(`/v1/pages/miniapps?tab=${tab}`);
+		goto(getMiniappsTabRoute(tab));
 		onClose();
 	}
 
@@ -467,7 +468,7 @@
 					</h3>
 					<div class="grid grid-cols-2 gap-3">
 						<a
-							href="/v1/pages/profile"
+							href={SHELL_ROUTES.profile}
 							onclick={onClose}
 							class="group flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-white p-4 text-center shadow-sm transition-all hover:border-slate-900 hover:bg-slate-900 hover:text-white"
 						>

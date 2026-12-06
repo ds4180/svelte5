@@ -23,6 +23,7 @@
 	import { websocket } from '$lib/runes/websocket.svelte';
 	import { offlineSync } from '$lib/runes/offlineSync.svelte';
 	import { hardReset } from '$lib/pwa/serviceWorker';
+	import { SHELL_ROUTES } from '$lib/config/navigation';
 	import { enterCameraFullscreen } from '$lib/utils/fullscreen';
 	import { createLogoutSubmitHandler } from '$lib/utils/logout';
 	import { toast } from '$lib/runes/toast.svelte';
@@ -543,7 +544,7 @@
 
 								<!-- 📷 웹카메라 실행 (WebCam Studio: 클릭 즉시 F11 전체화면 전환) -->
 								<a
-									href="/v1/pages/camera"
+									href={SHELL_ROUTES.camera}
 									onclick={() => { isUserMenuOpen = false; enterCameraFullscreen(); }}
 									class="flex w-full items-center justify-between px-3 py-2.5 font-bold text-slate-700 hover:bg-slate-100 transition rounded-xl"
 								>
@@ -558,7 +559,7 @@
 
 								<!-- 👤 내 프로필 정보 -->
 								<a
-									href="/v1/pages/profile"
+									href={SHELL_ROUTES.profile}
 									onclick={() => (isUserMenuOpen = false)}
 									class="flex items-center gap-2.5 px-3 py-2.5 font-bold text-slate-700 hover:bg-slate-100 transition rounded-xl"
 								>
@@ -566,15 +567,15 @@
 									내 프로필 정보
 								</a>
 
-								<!-- 🛠️ 관리자 관제탑 (Lv.4 이상 또는 Root) -->
-								{#if auth.isRoot || (auth.user?.rank_level ?? 0) >= 4}
+								<!-- 🛠️ 관리자 관제탑 (DB AppRegistry 실시간 권한 기반) -->
+								{#if auth.isRoot || data?.canAccessAdmin}
 									<a
-										href="/v1/admin"
+										href={SHELL_ROUTES.admin}
 										onclick={() => (isUserMenuOpen = false)}
 										class="flex items-center gap-2.5 px-3 py-2.5 font-bold text-slate-700 hover:bg-slate-100 transition rounded-xl"
 									>
 										<Icon icon="ph:gear-six-bold" class="text-base text-blue-600" />
-										관리자 관제탑 (/v1/admin)
+										관리자 관제탑 ({SHELL_ROUTES.admin})
 									</a>
 								{/if}
 							</div>
@@ -797,16 +798,16 @@
 
 		<!-- 3. 핵심 업무: 배차/스케줄 바로가기 -->
 		<a
-			href="/v1/pages/schedule"
+			href={SHELL_ROUTES.schedule}
 			onclick={() => {
 				isRightOpen = false;
 				if (isMobile) isLeftOpen = false;
 			}}
-			class="group flex flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-colors {isActive('/v1/pages/schedule')
+			class="group flex flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-colors {isActive(SHELL_ROUTES.schedule)
 				? 'text-blue-600 bg-blue-50/70'
 				: 'text-slate-500 hover:text-slate-900'}"
 		>
-			<Icon icon={isActive('/v1/pages/schedule') ? 'ph:calendar-check-fill' : 'ph:calendar-check-bold'} class="h-5 w-5 transition-transform group-active:scale-90" />
+			<Icon icon={isActive(SHELL_ROUTES.schedule) ? 'ph:calendar-check-fill' : 'ph:calendar-check-bold'} class="h-5 w-5 transition-transform group-active:scale-90" />
 			<span class="mt-0.5 text-[10px] font-black tracking-tighter">스케줄</span>
 		</a>
 
@@ -835,12 +836,12 @@
 
 		<!-- 5. 내 정보 (프로필 바로가기) -->
 		<a
-			href="/v1/pages/profile"
+			href={SHELL_ROUTES.profile}
 			onclick={() => {
 				isRightOpen = false;
 				if (isMobile) isLeftOpen = false;
 			}}
-			class="group flex flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-colors {isActive('/v1/pages/profile')
+			class="group flex flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-colors {isActive(SHELL_ROUTES.profile)
 				? 'text-blue-600 bg-blue-50/70'
 				: 'text-slate-500 hover:text-slate-900'}"
 		>

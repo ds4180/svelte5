@@ -76,154 +76,55 @@
 	onMount(loadStats);
 
 	// ----------------------------------------------------------------------------
-	// 🛡️ 1. 시스템 코어 인프라 모듈 (Lv.8~9 코어 관리자 전용)
+	// 🛡️ 1. 시스템 코어/운영 모듈 (SYSTEM — AppRegistry DB 기반 자동 생성, 하드코딩 제거)
+	//       - 아래 프리셋은 카테고리·색상·정렬 순서·아이콘 폴백만 제공합니다.
 	// ----------------------------------------------------------------------------
-	const systemModules = [
-		{
-			type: 'SYSTEM',
-			category: 'CORE',
-			appId: 'apps',
-			minRank: 9,
-			title: '앱 설치 등록',
-			desc: 'INSTANCE / CUSTOM / SYSTEM 앱 엔진 등록 및 메타데이터·권한 관리',
-			link: '/v1/admin/apps',
-			icon: 'mdi:apps',
-			color: 'bg-indigo-600'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'CORE',
-			appId: 'widgets',
-			minRank: 9,
-			title: '위젯 레지스트리',
-			desc: '본문(SafeHtml) 동적 위젯 활성화·열람 랭크 제어·스니펫 복사 및 라이브 샌드박스 (Lv.9 전용)',
-			link: '/v1/admin/widgets',
-			icon: 'mdi:widgets-outline',
-			color: 'bg-violet-600'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'CORE',
-			appId: 'menu',
-			minRank: 8,
-			title: '메뉴 설정',
-			desc: '시스템 전체 내비게이션 트리 및 앱 연결·접근 권한 구조 편집',
-			link: '/v1/admin/menu',
-			icon: 'mdi:menu-open',
-			color: 'bg-blue-600'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'CORE',
-			appId: 'user_manage',
-			minRank: 8,
-			title: '사용자 랭크 관리',
-			desc: '회원 권한 등급(rank_level 0~9) 조정 및 주그룹/부그룹 소속 관리',
-			link: '/v1/admin/user-manage',
-			icon: 'mdi:account-group-outline',
-			color: 'bg-emerald-600'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'CORE',
-			appId: 'group_manage',
-			minRank: 9,
-			title: '그룹·권한 관리',
-			desc: '주/부그룹 마스터 및 인스턴스/시스템 앱 독립 권한 배분 관제탑',
-			link: '/v1/admin/group-manage',
-			icon: 'mdi:shield-account-outline',
-			color: 'bg-cyan-700'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'CORE',
-			appId: 'observability',
-			minRank: 8,
-			title: '접속 기록·감사 로그',
-			desc: '실시간 세션 추적·강제추방, 4대 감사로그(접근/도메인Diff/장애/보안) 전사 관제',
-			link: '/v1/admin/observability',
-			icon: 'mdi:shield-check-outline',
-			color: 'bg-blue-600'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'CORE',
-			appId: 'config',
-			minRank: 8,
-			title: '환경설정',
-			desc: '글로벌 환경 변수, 데이터 보존 주기(GC) 및 Watchdog 이상 경보 제어',
-			link: '/v1/admin/config',
-			icon: 'mdi:tune-vertical',
-			color: 'bg-slate-700'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'CORE',
-			appId: 'tasks',
-			minRank: 8,
-			title: '예약 작업 관리',
-			desc: '비동기 백그라운드 작업 큐 상태 모니터링 및 자율신경계 스케줄러 제어',
-			link: '/v1/admin/tasks',
-			icon: 'mdi:robot-industrial',
-			color: 'bg-violet-600'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'CORE',
-			appId: 'backup',
-			minRank: 8,
-			title: '백업 관리',
-			desc: '설치된 앱별 DB 레코드 표 형식 물리 프린트 백업 및 증분 출력 이력 관리',
-			link: '/v1/admin/backup',
-			icon: 'mdi:printer-check',
-			color: 'bg-emerald-700'
-		},
-		// 🌟 운영팀 위임 가능 모듈 (Lv.4 일반 관리자 허용)
-		{
-			type: 'SYSTEM',
-			category: 'OPERATIONS',
-			appId: 'alerts',
-			minRank: 4,
-			title: '알림·지시 관리',
-			desc: '전역/경로별 상단 공지 배너 및 중앙 모달 알림 생성·배포 (운영 위임 가능)',
-			link: '/v1/admin/alerts',
-			icon: 'mdi:bell-cog-outline',
-			color: 'bg-teal-600'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'OPERATIONS',
-			appId: 'pushs',
-			minRank: 4,
-			title: '푸시·구독 관리',
-			desc: '사원 기기별 Web Push 활성 구독자 명단 조회, 만료 기기 정리 및 전체 푸시 즉시 발송',
-			link: '/v1/admin/pushs',
-			icon: 'mdi:bell-ring-outline',
-			color: 'bg-pink-600'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'OPERATIONS',
-			appId: 'media',
-			minRank: 4,
-			title: '파일·사진 관리',
-			desc: '전체 업로드 파일 자산 모니터링 및 스토리지 용량 관리 (운영 위임 가능)',
-			link: '/v1/admin/media',
-			icon: 'mdi:database-cog-outline',
-			color: 'bg-indigo-600'
-		},
-		{
-			type: 'SYSTEM',
-			category: 'OPERATIONS',
-			appId: 'target_groups',
-			minRank: 4,
-			title: '임시 그룹 관리',
-			desc: '알림·메시지 발송을 위한 기사 노선별/직급별 동적 그룹 필터링 및 연산',
-			link: '/v1/admin/target-groups',
-			icon: 'mdi:bullhorn-outline',
-			color: 'bg-amber-600'
+	/** @type {Record<string, { order: number, category: 'CORE' | 'OPERATIONS', color: string, icon: string }>} */
+	const SYSTEM_APP_PRESETS = {
+		apps: { order: 10, category: 'CORE', color: 'bg-indigo-600', icon: 'mdi:apps' },
+		widgets: { order: 20, category: 'CORE', color: 'bg-violet-600', icon: 'mdi:widgets-outline' },
+		menu: { order: 30, category: 'CORE', color: 'bg-blue-600', icon: 'mdi:menu-open' },
+		user_manage: { order: 40, category: 'CORE', color: 'bg-emerald-600', icon: 'mdi:account-group-outline' },
+		group_manage: { order: 50, category: 'CORE', color: 'bg-cyan-700', icon: 'mdi:shield-account-outline' },
+		observability: { order: 60, category: 'CORE', color: 'bg-blue-600', icon: 'mdi:shield-check-outline' },
+		config: { order: 70, category: 'CORE', color: 'bg-slate-700', icon: 'mdi:tune-vertical' },
+		tasks: { order: 80, category: 'CORE', color: 'bg-violet-600', icon: 'mdi:robot-industrial' },
+		backup: { order: 90, category: 'CORE', color: 'bg-emerald-700', icon: 'mdi:printer-check' },
+		alerts: { order: 110, category: 'OPERATIONS', color: 'bg-teal-600', icon: 'mdi:bell-cog-outline' },
+		pushs: { order: 120, category: 'OPERATIONS', color: 'bg-pink-600', icon: 'mdi:bell-ring-outline' },
+		media: { order: 130, category: 'OPERATIONS', color: 'bg-indigo-600', icon: 'mdi:database-cog-outline' },
+		target_groups: { order: 140, category: 'OPERATIONS', color: 'bg-amber-600', icon: 'mdi:bullhorn-outline' }
+	};
+
+	const systemModules = $derived.by(() => {
+		const seen = new Set();
+		/** @type {any[]} */
+		const list = [];
+
+		for (const app of liveApps) {
+			const appId = String(app.app_id || '');
+			const rawType = String(app.app_type || '').toUpperCase();
+			if (rawType !== 'SYSTEM' || appId === 'dashboard' || appId === 'services' || seen.has(appId)) {
+				continue;
+			}
+			seen.add(appId);
+			const preset = SYSTEM_APP_PRESETS[appId];
+			const defaultCategory = Number(app.min_read_rank ?? 4) >= 8 ? 'CORE' : 'OPERATIONS';
+			list.push({
+				type: 'SYSTEM',
+				category: preset?.category || defaultCategory,
+				appId,
+				order: preset?.order ?? 500,
+				title: app.title || app.name || appId,
+				desc: app.description || 'DB AppRegistry에 등록된 시스템 관리 모듈',
+				link: app.frontend_route || `/v1/admin/${appId}`,
+				icon: app.icon_default || preset?.icon || 'mdi:cog-outline',
+				color: preset?.color || 'bg-slate-700'
+			});
 		}
-	];
+
+		return list.sort((a, b) => a.order - b.order || a.appId.localeCompare(b.appId));
+	});
 
 	// ----------------------------------------------------------------------------
 	// 🧩 2. 설치 앱 모듈 (CUSTOM / INSTANCE / SERVICE — AppRegistry DB 기반 자동 생성)
