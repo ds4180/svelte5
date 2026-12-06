@@ -25,6 +25,7 @@
 				next.position = next.position || (parseInt(next.level, 10) >= 3 ? 'modal' : 'top');
 				next.start_date = next.start_date ? toLocalISOString(next.start_date) : '';
 				next.end_date = next.end_date ? toLocalISOString(next.end_date) : '';
+				next.send_web_push = false;
 				editingAlert = next;
 			});
 		}
@@ -54,7 +55,8 @@
 			...editingAlert,
 			start_date: startDateObj && !isNaN(startDateObj.getTime()) ? startDateObj : null,
 			end_date: endDateObj && !isNaN(endDateObj.getTime()) ? endDateObj : null,
-			level: isNaN(lvl) ? 1 : lvl
+			level: isNaN(lvl) ? 1 : lvl,
+			send_web_push: Boolean(editingAlert.send_web_push)
 		});
 	}
 
@@ -153,6 +155,27 @@
 								</option>
 							{/each}
 						</select>
+
+						<!-- 🔔 수정 내용으로 웹 푸시 재발송 선택 옵션 (기본값 OFF - 실수 중복 발송 방지) -->
+						<div class="mt-2.5 flex items-center justify-between p-2.5 rounded-xl bg-blue-50 border border-blue-200 transition-all">
+							<label class="flex items-center gap-2 cursor-pointer select-none">
+								<input
+									type="checkbox"
+									class="checkbox checkbox-primary checkbox-xs rounded"
+									bind:checked={editingAlert.send_web_push}
+								/>
+								<span class="text-xs font-black text-blue-900 flex items-center gap-1">
+									<Icon icon="mdi:bell-ring-outline" class="text-blue-600 text-sm" />
+									{editingAlert.target_group
+										? '수정 내용으로 선택 그룹 웹 푸시 재발송'
+										: '수정 내용으로 전사 웹 푸시 재발송'}
+								</span>
+							</label>
+							<span class="badge badge-xs badge-info font-bold text-[9px]">
+								{editingAlert.send_web_push ? '재발송' : '미발송'}
+							</span>
+						</div>
+
 						<span class="text-[10px] text-slate-400 mt-1 block">
 							{#if editingAlert.target_group}
 								{@const selectedG = groups.find(g => g.name === editingAlert.target_group)}

@@ -105,7 +105,11 @@
 	async function handleUpdateAlert(alertData) {
 		try {
 			await api.adminUpdateAlert(alertData.id, alertData);
-			toast.success('알림이 성공적으로 수정되었습니다.');
+			toast.success(
+				alertData.send_web_push
+					? '알림이 수정되었으며 웹 푸시 재발송이 큐에 등록되었습니다.'
+					: '알림이 성공적으로 수정되었습니다.'
+			);
 			showEditModal = false;
 			await loadAlerts();
 		} catch (/** @type {any} */ e) {

@@ -143,6 +143,9 @@
 	// QR 스캔 모드 (기본 ON)
 	let qrMode = $state(true);
 	let scannedQrResult = $state(/** @type {string | null} */ (null));
+	let scannedQrUrl = $state(/** @type {string | null} */ (null));
+	let qrAutoMoveCountdown = $state(0);
+	let qrAutoMoveTimer = /** @type {any} */ (null);
 	let scanIntervalId = /** @type {any} */ (null);
 	let barcodeDetector = /** @type {any} */ (null);
 
@@ -600,7 +603,40 @@
 			toast.info('실시간 QR 감지 모드를 활성화했습니다.');
 		} else {
 			stopQrLoop();
-			scannedQrResult = null;
+			clearScannedQr();
+		}
+	}
+
+	function clearQrAutoMoveTimer() {
+		if (qrAutoMoveTimer) {
+			clearInterval(qrAutoMoveTimer);
+			qrAutoMoveTimer = null;
+		}
+		qrAutoMoveCountdown = 0;
+	}
+
+	function clearScannedQr() {
+		clearQrAutoMoveTimer();
+		scannedQrResult = null;
+		scannedQrUrl = null;
+	}
+
+	/** @param {string} raw */
+	function extractNavigableQrUrl(raw) {
+		const trimmed = (raw || '').trim();
+		if (!trimmed) return null;
+		if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
+		if (/^www\.\S+$/i.test(trimmed)) return `https://${trimmed}`;
+		if (trimmed.startsWith('/v1/') || trimmed.startsWith('/')) return trimmed;
+		return null;
+	}
+
+	/** @param {string} targetUrl */
+	function navigateToQrUrl(targetUrl) {
+		clearQrAutoMoveTimer();
+		stopQrLoop();
+		if (typeof window !== 'undefined' && targetUrl) {
+			window.location.href = targetUrl;
 		}
 	}
 
@@ -629,10 +665,25 @@
 	/** @param {string} data */
 	function handleQrFound(data) {
 		if (scannedQrResult === data) return;
+		clearQrAutoMoveTimer();
 		scannedQrResult = data;
+		const targetUrl = extractNavigableQrUrl(data);
+		scannedQrUrl = targetUrl;
 		playShutterBeep();
 		triggerHaptic(100);
-		toast.success(`QR 코드 감지: ${data.slice(0, 30)}...`);
+
+		if (targetUrl) {
+			qrAutoMoveCountdown = 3;
+			toast.success(`QR 주소 감지 — 3초 후 자동 이동합니다.`);
+			qrAutoMoveTimer = setInterval(() => {
+				qrAutoMoveCountdown -= 1;
+				if (qrAutoMoveCountdown <= 0) {
+					navigateToQrUrl(targetUrl);
+				}
+			}, 1000);
+		} else {
+			toast.success(`QR 코드 감지: ${data.slice(0, 30)}...`);
+		}
 	}
 
 	/**
@@ -738,6 +789,7 @@
 	});
 
 	onDestroy(() => {
+		clearQrAutoMoveTimer();
 		if (typeof window !== 'undefined') {
 			window.removeEventListener('resize', checkOrientation);
 			window.removeEventListener('orientationchange', checkOrientation);
@@ -827,22 +879,37 @@
 		<!-- QR 감지 결과 플로팅 바 -->
 		{#if scannedQrResult}
 			<div class="absolute top-16 sm:top-18 inset-x-4 z-40 mx-auto max-w-md flex items-center justify-between rounded-xl bg-emerald-950/90 border border-emerald-500 p-2.5 text-xs text-white shadow-2xl backdrop-blur-md">
-				<div class="flex items-center gap-2 truncate">
+				<div class="flex items-center gap-2 truncate min-w-0">
 					<Icon icon="ph:qr-code-fill" class="text-xl text-emerald-400 shrink-0" />
-					<span class="font-mono font-bold truncate text-xs">{scannedQrResult}</span>
+					<div class="min-w-0 truncate">
+						<div class="font-mono font-bold truncate text-xs">{scannedQrResult}</div>
+						{#if scannedQrUrl && qrAutoMoveCountdown > 0}
+							<div class="text-[10px] font-bold text-emerald-300">
+								⏱ {qrAutoMoveCountdown}초 후 자동으로 이동합니다 (✕ 취소)
+							</div>
+						{/if}
+					</div>
 				</div>
 				<div class="flex items-center gap-1.5 shrink-0 ml-2">
+					{#if scannedQrUrl}
+						<button
+							onclick={() => navigateToQrUrl(scannedQrUrl || '')}
+							class="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-black hover:bg-emerald-400"
+						>
+							{qrAutoMoveCountdown > 0 ? `지금 이동 (${qrAutoMoveCountdown})` : '이동'}
+						</button>
+					{:else}
+						<button
+							onclick={() => copyToClipboard(scannedQrResult || '', 'QR 내용')}
+							class="rounded-lg bg-slate-700 px-2.5 py-1 text-[11px] font-black text-white hover:bg-slate-600"
+						>
+							복사
+						</button>
+					{/if}
 					<button
-						onclick={() => {
-							if (typeof window !== 'undefined') window.location.href = scannedQrResult || '';
-						}}
-						class="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-black hover:bg-emerald-400"
-					>
-						이동
-					</button>
-					<button
-						onclick={() => (scannedQrResult = null)}
+						onclick={clearScannedQr}
 						class="text-slate-400 hover:text-white px-1 text-xs"
+						title="자동 이동 취소 및 닫기"
 					>
 						✕
 					</button>
