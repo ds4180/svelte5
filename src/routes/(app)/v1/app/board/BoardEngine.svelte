@@ -58,6 +58,7 @@
 	let pageSize = $state(10);
 	let keyword = $state('');
 	let selectedCategory = $state('전체');
+	let statusFilter = $state('all');
 	let sort = $state('latest');
 
 	// --- [데이터 상태] ---
@@ -417,8 +418,7 @@
 		}
 	}
 
-	// --- [관리자 일괄 작업 & 상태 필터] ---
-	let statusFilter = $state('all');
+	// --- [관리자 일괄 작업 상태] ---
 	let bulkMode = $state(false);
 	/** @type {number[]} */
 	let selectedPostIds = $state([]);
