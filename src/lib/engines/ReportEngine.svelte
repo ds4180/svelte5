@@ -8,19 +8,23 @@
 	import { getAuthContext } from '$lib/runes/auth.svelte';
 	import { toast } from '$lib/runes/toast.svelte';
 	import { formatApiError } from '$lib/utils/error';
+	import { DEFAULT_REPORT_REASONS } from '$lib/config/widgets';
 	import { resolveServicePermission } from '$lib/utils/servicePermission';
 
 	let { post, config = {}, permissions = null }: { post: any; config?: Record<string, any>; permissions?: any } = $props();
 	const auth = getAuthContext();
 	const perm = $derived(resolveServicePermission(permissions, auth.user));
+	const reasons = $derived<string[]>(
+		Array.isArray(config?.reasons) && config.reasons.length > 0
+			? config.reasons.map(String)
+			: DEFAULT_REPORT_REASONS
+	);
 
 	let openForm = $state(false);
 	let busy = $state(false);
-	let reason = $state('부적절한 내용 / 비방');
+	let reason = $state(DEFAULT_REPORT_REASONS[0]);
 	let detail = $state('');
 	let summary = $state<any>({ reported: false, total_count: 0, entries: [] });
-
-	const reasons = ['부적절한 내용 / 비방', '개인정보·기밀 유출', '스팸 / 홍보성 게시물', '허위 사실', '기타'];
 
 	async function load() {
 		if (!post?.id) return;
@@ -76,7 +80,7 @@
 		<div class="mt-2.5 w-full max-w-md rounded-2xl border border-rose-200 bg-rose-50/50 p-3.5 text-xs">
 			<p class="mb-2 font-black text-rose-900">게시글 신고 사유 선택</p>
 			<select bind:value={reason} class="mb-2 w-full rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold">
-				{#each reasons as r}
+				{#each reasons as r (r)}
 					<option value={r}>{r}</option>
 				{/each}
 			</select>

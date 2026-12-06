@@ -1,33 +1,29 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
-	import { fastApi } from '$lib/api';
+	import {
+		derivePageWidgetKey,
+		getPageWidgetEntry,
+		upsertPageWidgetEntry
+	} from '$lib/api/pageWidget';
+	import { DEFAULT_REPORT_REASONS } from '$lib/config/widgets';
 	import { toast } from '$lib/runes/toast.svelte';
 
 	let { key = '', label = '오류/신고 접수', user = null }: { key?: string; label?: string; user?: any } = $props();
 	let resolvedKey = $state('');
 	let openForm = $state(false);
 	let busy = $state(false);
-	let reason = $state('내용 오류 / 수정 요청');
+	let reason = $state(DEFAULT_REPORT_REASONS[0]);
 	let detail = $state('');
 	let summary = $state<any>({ reported: false });
 
-	const reasons = ['내용 오류 / 수정 요청', '링크·파일 깨짐', '부적절한 내용', '개인정보·기밀 노출', '기타'];
-
-	function deriveKey() {
-		if (key && key.trim()) return key.trim();
-		if (typeof window !== 'undefined') {
-			const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '_');
-			if (slug) return `report_${slug}`;
-		}
-		return 'page-report-default';
-	}
+	const reasons = DEFAULT_REPORT_REASONS;
 
 	async function load() {
 		try {
-			summary = await fastApi('GET', `/api/v1/page/widget-entry/report/${encodeURIComponent(resolvedKey)}`, {}, { offline: false });
-		} catch {
-			// ignore
+			summary = await getPageWidgetEntry('report', resolvedKey);
+		} catch (e) {
+			console.error('[ReportWidget] 로드 실패:', e);
 		}
 	}
 
@@ -39,12 +35,11 @@
 		}
 		busy = true;
 		try {
-			summary = await fastApi(
-				'POST',
-				`/api/v1/page/widget-entry/report/${encodeURIComponent(resolvedKey)}`,
-				{ value_str: reason, title: label, payload: { detail: detail.trim() } },
-				{ offline: false }
-			);
+			summary = await upsertPageWidgetEntry('report', resolvedKey, {
+				value_str: reason,
+				title: label,
+				payload: { detail: detail.trim() }
+			});
 			openForm = false;
 			detail = '';
 			toast.success('신고가 정상 접수되어 관리자에게 전달되었습니다.');
@@ -56,7 +51,7 @@
 	}
 
 	onMount(() => {
-		resolvedKey = deriveKey();
+		resolvedKey = derivePageWidgetKey(key, 'report');
 		load();
 	});
 </script>
@@ -82,7 +77,7 @@
 		<div class="mt-2.5 max-w-md rounded-2xl border border-rose-200 bg-rose-50/50 p-3.5 text-xs">
 			<p class="mb-2 font-black text-rose-900">오류 / 신고 사유 선택</p>
 			<select bind:value={reason} class="mb-2 w-full rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold">
-				{#each reasons as r}
+				{#each reasons as r (r)}
 					<option value={r}>{r}</option>
 				{/each}
 			</select>

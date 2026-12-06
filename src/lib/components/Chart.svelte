@@ -54,6 +54,7 @@
 	 *   type?: import('chart.js').ChartType,
 	 *   data?: import('chart.js').ChartData,
 	 *   options?: import('chart.js').ChartOptions,
+	 *   plugins?: import('chart.js').Plugin[],
 	 *   ariaLabel?: string,
 	 *   containerClass?: string
 	 * }}
@@ -62,6 +63,7 @@
 		type = 'bar',
 		data = { labels: [], datasets: [] },
 		options = {},
+		plugins = [],
 		ariaLabel = '데이터 차트',
 		containerClass = 'relative h-full min-h-[300px] w-full'
 	} = $props();
@@ -92,10 +94,12 @@
 		const nextOptions = cloneChartValue(options);
 
 		try {
-			// 차트 종류 또는 캔버스가 바뀌면 기존 축/플러그인 상태가 남지 않도록 안전 재생성
+			// 차트 종류·캔버스·커스텀 플러그인 변경 시 안전 재생성
 			if (
 				myChart &&
-				((/** @type {any} */ (myChart.config)).type !== nextType || myChart.canvas !== canvasElement)
+				((/** @type {any} */ (myChart.config)).type !== nextType ||
+					myChart.canvas !== canvasElement ||
+					(Array.isArray(plugins) && plugins.length > 0))
 			) {
 				destroyChartInstance();
 			}
@@ -114,7 +118,8 @@
 				myChart = new Chart(canvasElement, {
 					type: nextType,
 					data: nextData,
-					options: nextOptions
+					options: nextOptions,
+					...(Array.isArray(plugins) && plugins.length > 0 ? { plugins } : {})
 				});
 			}
 		} catch (err) {

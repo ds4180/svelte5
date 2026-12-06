@@ -10,7 +10,7 @@
 	 * - 기존 레거시 바인딩(layout 없음)은 자동으로 단독 block 카드로 렌더링되어 100% 하위 호환됩니다.
 	 */
 	import { fly } from 'svelte/transition';
-	import * as engines from '$lib/index';
+	import { hasServiceEngine, loadServiceEngine } from '$lib/engines/loader';
 	import type { ServicePermission } from '$lib/utils/servicePermission';
 
 	interface BindingLayout {
@@ -48,7 +48,46 @@
 		boardSlug = ''
 	}: Props = $props();
 
-	const engineMap = engines as Record<string, any>;
+	let loadedEngines = $state<Record<string, any>>({});
+
+	$effect(() => {
+		const names = Array.from(
+			new Set(
+				(bindings || [])
+					.map((b) => b?.service_component)
+					.filter((name): name is string => Boolean(name && hasServiceEngine(name) && !loadedEngines[name]))
+			)
+		);
+		if (names.length === 0) return;
+
+		let cancelled = false;
+		Promise.all(
+			names.map(async (name) => {
+				try {
+					const comp = await loadServiceEngine(name);
+					return [name, comp] as const;
+				} catch (err) {
+					console.error(`[ServiceBundleRenderer] 엔진 로드 실패 (${name}):`, err);
+					return [name, null] as const;
+				}
+			})
+		).then((pairs) => {
+			if (cancelled) return;
+			const next = { ...loadedEngines };
+			let changed = false;
+			for (const [name, comp] of pairs) {
+				if (comp && next[name] !== comp) {
+					next[name] = comp;
+					changed = true;
+				}
+			}
+			if (changed) loadedEngines = next;
+		});
+
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	interface RenderedRow {
 		rowKey: string;
@@ -67,7 +106,7 @@
 			(b) =>
 				b &&
 				b.service_component &&
-				engineMap[b.service_component] &&
+				hasServiceEngine(b.service_component) &&
 				b.permissions?.can_read !== false
 		);
 		const rows: RenderedRow[] = [];
@@ -121,18 +160,20 @@
 						in:fly={{ y: 16, duration: 300 }}
 					>
 						{#each row.items as binding, idx (`${binding.engine_id}-${binding.app_id ?? idx}`)}
-							{@const DynComp = engineMap[binding.service_component]}
-							<div class="min-w-0 {row.items.length > 1 ? 'w-full md:w-auto md:flex-1' : 'w-full'}">
-								<DynComp
-									{post}
-									{appId}
-									{instanceId}
-									config={binding.config}
-									{accessLevel}
-									{boardSlug}
-									permissions={binding.permissions ?? null}
-								/>
-							</div>
+							{@const DynComp = loadedEngines[binding.service_component]}
+							{#if DynComp}
+								<div class="min-w-0 {row.items.length > 1 ? 'w-full md:w-auto md:flex-1' : 'w-full'}">
+									<DynComp
+										{post}
+										{appId}
+										{instanceId}
+										config={binding.config}
+										{accessLevel}
+										{boardSlug}
+										permissions={binding.permissions ?? null}
+									/>
+								</div>
+							{/if}
 						{/each}
 					</div>
 				{:else}
@@ -143,22 +184,24 @@
 						in:fly={{ y: 16, duration: 300 }}
 					>
 						{#each row.items as binding, idx (`${binding.engine_id}-${binding.app_id ?? idx}`)}
-							{@const DynComp = engineMap[binding.service_component]}
-							<div
-								class="min-w-0 {row.items.length > 1
-									? 'w-full md:w-auto md:flex-1'
-									: 'w-full'} rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-sm"
-							>
-								<DynComp
-									{post}
-									{appId}
-									{instanceId}
-									config={binding.config}
-									{accessLevel}
-									{boardSlug}
-									permissions={binding.permissions ?? null}
-								/>
-							</div>
+							{@const DynComp = loadedEngines[binding.service_component]}
+							{#if DynComp}
+								<div
+									class="min-w-0 {row.items.length > 1
+										? 'w-full md:w-auto md:flex-1'
+										: 'w-full'} rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-sm"
+								>
+									<DynComp
+										{post}
+										{appId}
+										{instanceId}
+										config={binding.config}
+										{accessLevel}
+										{boardSlug}
+										permissions={binding.permissions ?? null}
+									/>
+								</div>
+							{/if}
 						{/each}
 					</div>
 				{/if}
@@ -170,35 +213,39 @@
 						in:fly={{ y: 16, duration: 300 }}
 					>
 						{#each row.items as binding, idx (`${binding.engine_id}-${binding.app_id ?? idx}`)}
-							{@const DynComp = engineMap[binding.service_component]}
-							<div class="min-w-0">
-								<DynComp
-									{post}
-									{appId}
-									{instanceId}
-									config={binding.config}
-									{accessLevel}
-									{boardSlug}
-									permissions={binding.permissions ?? null}
-								/>
-							</div>
+							{@const DynComp = loadedEngines[binding.service_component]}
+							{#if DynComp}
+								<div class="min-w-0">
+									<DynComp
+										{post}
+										{appId}
+										{instanceId}
+										config={binding.config}
+										{accessLevel}
+										{boardSlug}
+										permissions={binding.permissions ?? null}
+									/>
+								</div>
+							{/if}
 						{/each}
 					</div>
 				{:else}
 					<div class="grid grid-cols-1 gap-5 md:grid-cols-2" in:fly={{ y: 16, duration: 300 }}>
 						{#each row.items as binding, idx (`${binding.engine_id}-${binding.app_id ?? idx}`)}
-							{@const DynComp = engineMap[binding.service_component]}
-							<div class="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-								<DynComp
-									{post}
-									{appId}
-									{instanceId}
-									config={binding.config}
-									{accessLevel}
-									{boardSlug}
-									permissions={binding.permissions ?? null}
-								/>
-							</div>
+							{@const DynComp = loadedEngines[binding.service_component]}
+							{#if DynComp}
+								<div class="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+									<DynComp
+										{post}
+										{appId}
+										{instanceId}
+										config={binding.config}
+										{accessLevel}
+										{boardSlug}
+										permissions={binding.permissions ?? null}
+									/>
+								</div>
+							{/if}
 						{/each}
 					</div>
 				{/if}
@@ -210,35 +257,39 @@
 						in:fly={{ y: 16, duration: 300 }}
 					>
 						{#each row.items as binding, idx (`${binding.engine_id}-${binding.app_id ?? idx}`)}
-							{@const DynComp = engineMap[binding.service_component]}
-							<div class="min-w-0 {idx > 0 ? 'mt-5 pt-5' : ''}">
-								<DynComp
-									{post}
-									{appId}
-									{instanceId}
-									config={binding.config}
-									{accessLevel}
-									{boardSlug}
-									permissions={binding.permissions ?? null}
-								/>
-							</div>
+							{@const DynComp = loadedEngines[binding.service_component]}
+							{#if DynComp}
+								<div class="min-w-0 {idx > 0 ? 'mt-5 pt-5' : ''}">
+									<DynComp
+										{post}
+										{appId}
+										{instanceId}
+										config={binding.config}
+										{accessLevel}
+										{boardSlug}
+										permissions={binding.permissions ?? null}
+									/>
+								</div>
+							{/if}
 						{/each}
 					</div>
 				{:else}
 					<div class="space-y-4" in:fly={{ y: 16, duration: 300 }}>
 						{#each row.items as binding, idx (`${binding.engine_id}-${binding.app_id ?? idx}`)}
-							{@const DynComp = engineMap[binding.service_component]}
-							<div class="min-w-0">
-								<DynComp
-									{post}
-									{appId}
-									{instanceId}
-									config={binding.config}
-									{accessLevel}
-									{boardSlug}
-									permissions={binding.permissions ?? null}
-								/>
-							</div>
+							{@const DynComp = loadedEngines[binding.service_component]}
+							{#if DynComp}
+								<div class="min-w-0">
+									<DynComp
+										{post}
+										{appId}
+										{instanceId}
+										config={binding.config}
+										{accessLevel}
+										{boardSlug}
+										permissions={binding.permissions ?? null}
+									/>
+								</div>
+							{/if}
 						{/each}
 					</div>
 				{/if}

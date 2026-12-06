@@ -1,13 +1,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
-	import { fastApi } from '$lib/api';
+	import {
+		deletePageWidgetEntry,
+		derivePageWidgetKey,
+		getPageWidgetEntry,
+		upsertPageWidgetEntry
+	} from '$lib/api/pageWidget';
+	import { DEFAULT_VOTE_OPTIONS } from '$lib/config/widgets';
 	import { toast } from '$lib/runes/toast.svelte';
 
 	let {
 		key = '',
 		title = '🗳️ 의견 투표',
-		options = ['찬성', '반대', '보류'],
+		options = DEFAULT_VOTE_OPTIONS,
 		multiple = false,
 		user = null
 	}: {
@@ -23,25 +29,16 @@
 	let selected = $state<string[]>([]);
 	let summary = $state<any>({ counts: {}, total_count: 0, my_entry: null });
 
-	const cleanOptions = $derived(Array.isArray(options) && options.length > 0 ? options.map(String) : ['찬성', '반대', '보류']);
+	const cleanOptions = $derived(Array.isArray(options) && options.length > 0 ? options.map(String) : DEFAULT_VOTE_OPTIONS);
 	const totalVotes = $derived(Object.values(summary?.counts || {}).reduce((acc: number, v: any) => acc + Number(v || 0), 0));
-
-	function deriveKey() {
-		if (key && key.trim()) return key.trim();
-		if (typeof window !== 'undefined') {
-			const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '_');
-			if (slug) return `vote_${slug}`;
-		}
-		return 'page-vote-default';
-	}
 
 	async function load() {
 		try {
-			summary = await fastApi('GET', `/api/v1/page/widget-entry/vote/${encodeURIComponent(resolvedKey)}`, {}, { offline: false });
+			summary = await getPageWidgetEntry('vote', resolvedKey);
 			const myChoices = summary?.my_entry?.payload?.choices;
 			selected = Array.isArray(myChoices) ? myChoices.map(String) : summary?.my_entry?.value_str ? [String(summary.my_entry.value_str)] : [];
-		} catch {
-			// ignore
+		} catch (e) {
+			console.error('[VoteWidget] 로드 실패:', e);
 		}
 	}
 
@@ -61,12 +58,11 @@
 		}
 		busy = true;
 		try {
-			summary = await fastApi(
-				'POST',
-				`/api/v1/page/widget-entry/vote/${encodeURIComponent(resolvedKey)}`,
-				{ value_str: selected[0], title, payload: { choices: selected } },
-				{ offline: false }
-			);
+			summary = await upsertPageWidgetEntry('vote', resolvedKey, {
+				value_str: selected[0],
+				title,
+				payload: { choices: selected }
+			});
 			toast.success('투표가 반영되었습니다.');
 		} catch (e: any) {
 			toast.error(e?.detail || '투표 저장에 실패했습니다.');
@@ -79,7 +75,7 @@
 		if (busy || !user) return;
 		busy = true;
 		try {
-			summary = await fastApi('DELETE', `/api/v1/page/widget-entry/vote/${encodeURIComponent(resolvedKey)}`, {}, { offline: false });
+			summary = await deletePageWidgetEntry('vote', resolvedKey);
 			selected = [];
 			toast.info('투표를 취소했습니다.');
 		} catch (e: any) {
@@ -90,7 +86,7 @@
 	}
 
 	onMount(() => {
-		resolvedKey = deriveKey();
+		resolvedKey = derivePageWidgetKey(key, 'vote');
 		load();
 	});
 </script>

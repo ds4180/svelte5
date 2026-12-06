@@ -60,7 +60,7 @@
 		</div>
 
 		<div class="flex items-center gap-1" role="group" aria-label="별점 선택">
-			{#each [1, 2, 3, 4, 5] as star}
+			{#each [1, 2, 3, 4, 5] as star (star)}
 				{@const filled = (hoverStar || myScore) >= star}
 				<button
 					type="button"

@@ -27,7 +27,7 @@
 	}
 
 	function toggle(idx: number) {
-		checked[idx] = !checked[idx];
+		checked = checked.map((v, i) => (i === idx ? !v : v));
 		persist();
 	}
 

@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
-	import { fastApi } from '$lib/api';
+	import {
+		derivePageWidgetKey,
+		getPageWidgetEntry,
+		upsertPageWidgetEntry
+	} from '$lib/api/pageWidget';
 	import { toast } from '$lib/runes/toast.svelte';
 
 	let {
@@ -20,20 +24,11 @@
 	let summary = $state<any>({ average: 0, total_count: 0, my_entry: null });
 	const myScore = $derived(Number(summary?.my_entry?.value_num || 0));
 
-	function deriveKey() {
-		if (key && key.trim()) return key.trim();
-		if (typeof window !== 'undefined') {
-			const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '_');
-			if (slug) return `rating_${slug}`;
-		}
-		return 'page-rating-default';
-	}
-
 	async function load() {
 		try {
-			summary = await fastApi('GET', `/api/v1/page/widget-entry/rating/${encodeURIComponent(resolvedKey)}`, {}, { offline: false });
-		} catch {
-			// ignore
+			summary = await getPageWidgetEntry('rating', resolvedKey);
+		} catch (e) {
+			console.error('[RatingWidget] 로드 실패:', e);
 		}
 	}
 
@@ -45,12 +40,11 @@
 		}
 		busy = true;
 		try {
-			summary = await fastApi(
-				'POST',
-				`/api/v1/page/widget-entry/rating/${encodeURIComponent(resolvedKey)}`,
-				{ value_num: score, value_str: String(score), title },
-				{ offline: false }
-			);
+			summary = await upsertPageWidgetEntry('rating', resolvedKey, {
+				value_num: score,
+				value_str: String(score),
+				title
+			});
 			toast.success(`${score}점으로 평가했습니다.`);
 		} catch (e: any) {
 			toast.error(e?.detail || '별점 저장에 실패했습니다.');
@@ -60,7 +54,7 @@
 	}
 
 	onMount(() => {
-		resolvedKey = deriveKey();
+		resolvedKey = derivePageWidgetKey(key, 'rating');
 		load();
 	});
 </script>
@@ -77,7 +71,7 @@
 	</div>
 
 	<div class="flex items-center gap-1" role="group" aria-label="별점 선택">
-		{#each [1, 2, 3, 4, 5] as star}
+		{#each [1, 2, 3, 4, 5] as star (star)}
 			{@const filled = (hoverStar || myScore) >= star}
 			<button
 				type="button"

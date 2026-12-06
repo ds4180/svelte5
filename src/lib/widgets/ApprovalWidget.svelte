@@ -8,7 +8,12 @@
 	 */
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
-	import { fastApi } from '$lib/api';
+	import {
+		derivePageWidgetKey,
+		getPageApprovalStatus,
+		submitPageApproval
+	} from '$lib/api/pageWidget';
+	import { DEFAULT_APPROVE_MIN_RANK } from '$lib/config/widgets';
 	import { toast } from '$lib/runes/toast.svelte';
 	import { formatDateTime } from '$lib/utils';
 
@@ -35,7 +40,7 @@
 		my_entry: null
 	});
 
-	const reqRank = $derived(Math.max(1, Math.min(9, Number(approveRank) || 4)));
+	const reqRank = $derived(Math.max(1, Math.min(9, Number(approveRank) || DEFAULT_APPROVE_MIN_RANK)));
 	const canApprove = $derived(Boolean(user && Number(user.rank_level ?? 0) >= reqRank));
 
 	const statusBadge = $derived.by(() => {
@@ -45,30 +50,16 @@
 		return { text: '결재 대기', cls: 'bg-amber-100 text-amber-700' };
 	});
 
-	function deriveDefaultKey(): string {
-		if (key && key.trim()) return key.trim();
-		if (typeof window !== 'undefined') {
-			const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '_');
-			if (slug) return `approval_${slug}`;
-		}
-		return 'page-approval-default';
-	}
-
 	async function loadStatus() {
 		loading = true;
 		try {
-			const res = await fastApi<any>(
-				'GET',
-				`/api/v1/page/approval/${encodeURIComponent(resolvedKey)}`,
-				{},
-				{ offline: false }
-			);
+			const res = await getPageApprovalStatus<any>(resolvedKey);
 			if (res) {
 				summary = res;
 				comment = res?.my_entry?.comment || '';
 			}
-		} catch {
-			// ignore silent load error
+		} catch (err) {
+			console.error('[ApprovalWidget] 상태 로드 실패:', err);
 		} finally {
 			loading = false;
 		}
@@ -82,17 +73,11 @@
 		}
 		busy = true;
 		try {
-			const res = await fastApi<any>(
-				'POST',
-				`/api/v1/page/approval/${encodeURIComponent(resolvedKey)}`,
-				{
-					status,
-					comment: comment.trim(),
-					title,
-					min_approve_rank: reqRank
-				},
-				{ offline: false }
-			);
+			const res = await submitPageApproval<any>(resolvedKey, {
+				status,
+				comment: comment.trim(),
+				title
+			});
 			summary = res;
 			toast.success(
 				status === 'APPROVED'
@@ -109,7 +94,7 @@
 	}
 
 	onMount(() => {
-		resolvedKey = deriveDefaultKey();
+		resolvedKey = derivePageWidgetKey(key, 'approval');
 		loadStatus();
 	});
 </script>

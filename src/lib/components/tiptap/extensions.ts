@@ -37,6 +37,8 @@ export interface ChartNodeConfig {
 	labels?: string;
 	values?: string;
 	datasets?: string;
+	unit?: string;
+	showValues?: boolean | string;
 	horizontal?: boolean | string;
 	stacked?: boolean | string;
 	showLegend?: boolean | string;
@@ -89,6 +91,8 @@ export function buildChartProps(cfg: ChartNodeConfig) {
 	const isHorizontal = cfg.horizontal === true || cfg.horizontal === 'true';
 	const isStacked = cfg.stacked === true || cfg.stacked === 'true';
 	const showLegend = cfg.showLegend === undefined ? true : cfg.showLegend === true || cfg.showLegend === 'true';
+	const showValues = cfg.showValues === undefined ? true : cfg.showValues === true || cfg.showValues === 'true';
+	const unit = String(cfg.unit || '').trim();
 
 	const datasets = rawDatasets.map((ds, idx) => {
 		const data = String(ds.values || '')
@@ -118,28 +122,105 @@ export function buildChartProps(cfg: ChartNodeConfig) {
 		};
 	});
 
+	const tickFormatter = (v: any) => `${Number(v).toLocaleString('ko-KR')}${unit}`;
 	const scales = isCircular
 		? undefined
-		: {
-				x: { stacked: isStacked },
-				y: { stacked: isStacked, beginAtZero: true }
-			};
+		: isHorizontal
+			? {
+					x: { stacked: isStacked, beginAtZero: true, ticks: { callback: tickFormatter } },
+					y: { stacked: isStacked }
+				}
+			: {
+					x: { stacked: isStacked },
+					y: { stacked: isStacked, beginAtZero: true, ticks: { callback: tickFormatter } }
+				};
+
+	const valueLabelsPlugin = showValues
+		? [
+				{
+					id: 'tiptapChartValueLabels',
+					afterDatasetsDraw(chart: any) {
+						const ctx = chart.ctx;
+						if (!ctx) return;
+						ctx.save();
+						ctx.font = "700 11px 'Noto Sans KR', sans-serif";
+
+						if (isCircular) {
+							const ds = chart.data.datasets[0];
+							const meta = chart.getDatasetMeta(0);
+							if (ds && meta) {
+								const nums = (ds.data as number[]).map((v: any) => Number(v || 0));
+								const total = nums.reduce((a: number, b: number) => a + b, 0);
+								ctx.textAlign = 'center';
+								ctx.textBaseline = 'middle';
+								ctx.fillStyle = '#ffffff';
+								meta.data.forEach((arc: any, idx: number) => {
+									const val = nums[idx];
+									if (!val || total <= 0) return;
+									const pct = Math.round((val / total) * 100);
+									if (pct < 5) return;
+									const pos = arc.tooltipPosition();
+									ctx.fillText(`${val.toLocaleString('ko-KR')}${unit} (${pct}%)`, pos.x, pos.y);
+								});
+							}
+							ctx.restore();
+							return;
+						}
+
+						chart.data.datasets.forEach((ds: any, dsIdx: number) => {
+							const meta = chart.getDatasetMeta(dsIdx);
+							if (!meta || meta.hidden) return;
+							meta.data.forEach((el: any, idx: number) => {
+								const rawVal = ds.data[idx];
+								if (typeof rawVal !== 'number') return;
+								const text = `${rawVal.toLocaleString('ko-KR')}${unit}`;
+								ctx.fillStyle = '#1e293b';
+								if (isHorizontal) {
+									ctx.textAlign = 'left';
+									ctx.textBaseline = 'middle';
+									ctx.fillText(text, el.x + 6, el.y);
+								} else {
+									ctx.textAlign = 'center';
+									ctx.textBaseline = 'bottom';
+									ctx.fillText(text, el.x, el.y - 5);
+								}
+							});
+						});
+						ctx.restore();
+					}
+				}
+			]
+		: [];
 
 	return {
 		type,
 		ariaLabel: cfg.title || '데이터 차트',
 		data: { labels, datasets },
+		plugins: valueLabelsPlugin,
 		options: {
 			responsive: true,
 			maintainAspectRatio: false,
+			layout: {
+				padding: isCircular ? 8 : { top: 20, right: isHorizontal ? 44 : 12 }
+			},
 			indexAxis: (!isCircular && isHorizontal ? 'y' : 'x') as 'x' | 'y',
 			scales,
 			plugins: {
 				legend: { display: showLegend },
 				title: {
 					display: Boolean(cfg.title),
-					text: cfg.title || '',
+					text: unit ? `${cfg.title || ''} (단위: ${unit})` : cfg.title || '',
 					font: { size: 15, weight: 'bold' as const }
+				},
+				tooltip: {
+					callbacks: {
+						label: (ctxItem: any) => {
+							const raw = isHorizontal
+								? ctxItem.parsed?.x
+								: (ctxItem.parsed?.y ?? ctxItem.parsed);
+							return ` ${ctxItem.dataset.label}: ${Number(raw).toLocaleString('ko-KR')}${unit}`;
+						}
+					}
 				}
 			}
 		}
@@ -162,6 +243,8 @@ export const ChartNode = Node.create({
 			labels: { default: '1월, 2월, 3월, 4월' },
 			values: { default: '10, 25, 18, 32' },
 			datasets: { default: '' },
+			unit: { default: '' },
+			showValues: { default: true },
 			horizontal: { default: false },
 			stacked: { default: false },
 			showLegend: { default: true }
@@ -180,6 +263,8 @@ export const ChartNode = Node.create({
 						labels: dom.getAttribute('data-labels') || '',
 						values: dom.getAttribute('data-values') || '',
 						datasets: dom.getAttribute('data-datasets') || '',
+						unit: dom.getAttribute('data-unit') || '',
+						showValues: dom.getAttribute('data-show-values') !== 'false',
 						horizontal: dom.getAttribute('data-horizontal') === 'true',
 						stacked: dom.getAttribute('data-stacked') === 'true',
 						showLegend: dom.getAttribute('data-show-legend') !== 'false'
@@ -199,6 +284,8 @@ export const ChartNode = Node.create({
 				'data-labels': HTMLAttributes.labels || '',
 				'data-values': HTMLAttributes.values || '',
 				'data-datasets': HTMLAttributes.datasets || '',
+				'data-unit': HTMLAttributes.unit || '',
+				'data-show-values': String(HTMLAttributes.showValues !== false),
 				'data-horizontal': String(Boolean(HTMLAttributes.horizontal)),
 				'data-stacked': String(Boolean(HTMLAttributes.stacked)),
 				'data-show-legend': String(HTMLAttributes.showLegend !== false)

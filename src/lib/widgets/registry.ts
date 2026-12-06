@@ -10,7 +10,20 @@
  */
 
 import { mount, unmount } from 'svelte';
+import { fastApi } from '$lib/api';
+import { WIDGET_RUNTIME_CACHE_TTL_MS } from '$lib/config/widgets';
 import { buildChartProps, parseSliderImages } from '$lib/components/tiptap/extensions';
+
+function parseJsonArrayAttr(el: HTMLElement, attr: string): any[] | undefined {
+	const raw = el.getAttribute(attr);
+	if (!raw) return undefined;
+	try {
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed : undefined;
+	} catch {
+		return undefined;
+	}
+}
 
 export type WidgetCategory = 'media' | 'data' | 'live' | 'layout';
 
@@ -67,6 +80,8 @@ registerWidgets([
 				labels: el.getAttribute('data-labels') || '',
 				values: el.getAttribute('data-values') || '',
 				datasets: el.getAttribute('data-datasets') || '',
+				unit: el.getAttribute('data-unit') || '',
+				showValues: el.getAttribute('data-show-values') !== 'false',
 				horizontal: el.getAttribute('data-horizontal') === 'true',
 				stacked: el.getAttribute('data-stacked') === 'true',
 				showLegend: el.getAttribute('data-show-legend') !== 'false'
@@ -654,7 +669,6 @@ export interface WidgetRuntimePolicy {
 let cachedRuntimePolicies: Record<string, WidgetRuntimePolicy> | null = null;
 let cachedRuntimeAt = 0;
 let inflightRuntimePromise: Promise<Record<string, WidgetRuntimePolicy>> | null = null;
-const RUNTIME_CACHE_TTL_MS = 30_000;
 
 export function invalidateWidgetRuntimeCache(): void {
 	cachedRuntimePolicies = null;
@@ -667,17 +681,20 @@ export async function loadWidgetRuntimePolicies(
 ): Promise<Record<string, WidgetRuntimePolicy>> {
 	if (typeof window === 'undefined') return {};
 	const now = Date.now();
-	if (!force && cachedRuntimePolicies && now - cachedRuntimeAt < RUNTIME_CACHE_TTL_MS) {
+	if (!force && cachedRuntimePolicies && now - cachedRuntimeAt < WIDGET_RUNTIME_CACHE_TTL_MS) {
 		return cachedRuntimePolicies;
 	}
 	if (!force && inflightRuntimePromise) {
 		return inflightRuntimePromise;
 	}
 
-	inflightRuntimePromise = fetch('/api/v1/admin/widgets/runtime', { credentials: 'include' })
-		.then(async (res) => {
-			if (!res.ok) return {};
-			const data = await res.json();
+	inflightRuntimePromise = fastApi<{ policies?: Record<string, WidgetRuntimePolicy> }>(
+		'GET',
+		'/api/v1/admin/widgets/runtime',
+		{},
+		{ offline: false }
+	)
+		.then((data) => {
 			const policies = (data?.policies && typeof data.policies === 'object' ? data.policies : {}) as Record<
 				string,
 				WidgetRuntimePolicy

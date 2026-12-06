@@ -118,6 +118,53 @@ export function getBundleDisplayLabel(display: string): string {
 }
 
 /**
+ * service_app_ids 항목(숫자 또는 레이아웃 확장 객체)에서 app_id 숫자를 추출합니다.
+ */
+export function getServiceEntryAppId(entry: any): number {
+	if (entry && typeof entry === 'object') {
+		return Number(entry.app_id ?? entry.id ?? 0);
+	}
+	return Number(entry ?? 0);
+}
+
+/**
+ * service_app_ids 배열에 특정 app_id가 포함되어 있는지 판별합니다.
+ */
+export function hasServiceAppId(entries: any[] | null | undefined, appId: number): boolean {
+	if (!Array.isArray(entries)) return false;
+	const target = Number(appId);
+	return entries.some((entry) => getServiceEntryAppId(entry) === target);
+}
+
+/**
+ * service_app_ids 배열에서 기존 레이아웃 객체를 보존하며 특정 app_id를 토글합니다.
+ */
+export function toggleServiceAppEntry(entries: any[] | null | undefined, appId: number): any[] {
+	const list = Array.isArray(entries) ? [...entries] : [];
+	const target = Number(appId);
+	if (hasServiceAppId(list, target)) {
+		return list.filter((entry) => getServiceEntryAppId(entry) !== target);
+	}
+	return [...list, target];
+}
+
+/**
+ * 번들의 service_app_ids(레이아웃 확장 객체 포함)를 깊은 복사하며 중복 app_id를 제거합니다.
+ */
+export function cloneBundleEntries(rawEntries: any[] | null | undefined): any[] {
+	if (!Array.isArray(rawEntries)) return [];
+	const seen = new Set<number>();
+	const result: any[] = [];
+	for (const item of rawEntries) {
+		const id = getServiceEntryAppId(item);
+		if (!Number.isFinite(id) || id <= 0 || seen.has(id)) continue;
+		seen.add(id);
+		result.push(item && typeof item === 'object' ? { ...item, app_id: id } : id);
+	}
+	return result;
+}
+
+/**
  * ServiceApp.config에서 관리자 폼용 권한 상태 객체를 추출합니다.
  */
 export function extractServiceAppPermissionForm(config: any): ServiceAppPermissionFormState {

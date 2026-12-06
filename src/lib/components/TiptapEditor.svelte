@@ -155,6 +155,8 @@
 		title: '월별 운행 현황',
 		labels: '1월, 2월, 3월, 4월',
 		datasets: [{ label: '2026년', values: '12, 19, 15, 28', color: '#2563eb' }],
+		unit: '건',
+		showValues: true,
 		horizontal: false,
 		stacked: false,
 		showLegend: true
@@ -463,6 +465,8 @@
 			title: '월별 운행 현황',
 			labels: '1월, 2월, 3월, 4월',
 			datasets: [{ label: '2026년', values: '12, 19, 15, 28', color: '#2563eb' }],
+			unit: '건',
+			showValues: true,
 			horizontal: false,
 			stacked: false,
 			showLegend: true
@@ -484,6 +488,8 @@
 				values: ds.values || '',
 				color: ds.color || '#2563eb'
 			})),
+			unit: attrs.unit || '',
+			showValues: attrs.showValues !== false,
 			horizontal: Boolean(attrs.horizontal),
 			stacked: Boolean(attrs.stacked),
 			showLegend: attrs.showLegend !== false
@@ -499,6 +505,8 @@
 			labels: chartForm.labels,
 			values: chartForm.datasets[0]?.values || '',
 			datasets: datasetsJson,
+			unit: chartForm.unit.trim(),
+			showValues: chartForm.showValues,
 			horizontal: chartForm.horizontal,
 			stacked: chartForm.stacked,
 			showLegend: chartForm.showLegend
@@ -1133,19 +1141,23 @@
 
 			{#if activeBlockModal === 'chart'}
 				<div class="space-y-3">
-					<div class="grid grid-cols-2 gap-2">
+					<div class="grid grid-cols-3 gap-2">
 						<div>
 							<label class="mb-1 block text-xs font-bold text-slate-700">차트 종류</label>
-							<select bind:value={chartForm.chartType} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold">
-								<option value="bar">막대 차트 (Bar)</option>
-								<option value="line">선형 차트 (Line)</option>
-								<option value="pie">원형 차트 (Pie)</option>
-								<option value="doughnut">도넛 차트 (Doughnut)</option>
+							<select bind:value={chartForm.chartType} class="w-full rounded-xl border-2 border-slate-200 px-2.5 py-2 text-xs font-bold">
+								<option value="bar">막대 (Bar)</option>
+								<option value="line">선형 (Line)</option>
+								<option value="pie">원형 (Pie)</option>
+								<option value="doughnut">도넛 (Doughnut)</option>
 							</select>
 						</div>
 						<div>
 							<label class="mb-1 block text-xs font-bold text-slate-700">제목</label>
-							<input type="text" bind:value={chartForm.title} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
+							<input type="text" bind:value={chartForm.title} class="w-full rounded-xl border-2 border-slate-200 px-2.5 py-2 text-xs font-bold" />
+						</div>
+						<div>
+							<label class="mb-1 block text-xs font-bold text-slate-700">값 단위</label>
+							<input type="text" bind:value={chartForm.unit} placeholder="예: 건, 명, %" class="w-full rounded-xl border-2 border-slate-200 px-2.5 py-2 text-xs font-bold" />
 						</div>
 					</div>
 					<div>
@@ -1191,6 +1203,10 @@
 					</div>
 
 					<div class="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-600">
+						<label class="flex items-center gap-1.5 cursor-pointer">
+							<input type="checkbox" bind:checked={chartForm.showValues} class="checkbox checkbox-xs checkbox-primary" />
+							<span>값 표시</span>
+						</label>
 						<label class="flex items-center gap-1.5 cursor-pointer">
 							<input type="checkbox" bind:checked={chartForm.showLegend} class="checkbox checkbox-xs checkbox-primary" />
 							<span>범례 표시</span>

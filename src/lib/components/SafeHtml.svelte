@@ -1,10 +1,7 @@
 <script lang="ts">
-	import { onMount, tick, mount, unmount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import '$lib/components/tiptap/tiptap-blocks.css';
 	import ImageZoomLightbox from '$lib/components/ImageZoomLightbox.svelte';
-	import PdfCard from '$lib/components/PdfCard.svelte';
-	import VideoCard from '$lib/components/VideoCard.svelte';
-	import HtmlCard from '$lib/components/HtmlCard.svelte';
 	import {
 		hydrateWidgets,
 		interpolateUserVarsInHtml,
@@ -198,7 +195,6 @@
 		const currentHtml = safeHtml;
 		void currentHtml;
 
-		const mountedComponents: any[] = [];
 		let registryHandle: HydrationHandle | null = null;
 		let cancelled = false;
 
@@ -260,123 +256,67 @@
 				}
 			});
 
-			// 본문 내 전용 PDF 첨부 문단(예: Tiptap이 삽입한 "📎/📄 파일.pdf — 미리보기 · 다운로드")을
-			// Gmail 스타일 1페이지 썸네일 카드(PdfCard)로 자동 업그레이드
+			// 본문 내 전용 PDF / 동영상 / HTML 첨부 문단을 표준 data-*-embed 마커로 일괄 변환
+			// (이후 hydrateWidgets가 동적 import()로 지연 로드 + 마운트하여 초기 번들 Zero-Cost 유지)
+			const mediaUpgraders: Array<{
+				attr: string;
+				prefixRe: RegExp;
+				resolve: (a: HTMLAnchorElement) => { url: string; title: string; downloadUrl?: string; isDownload: boolean } | null;
+			}> = [
+				{
+					attr: 'data-pdf-embed',
+					prefixRe: /^[📎📄]/,
+					resolve: (a) => {
+						const info = resolvePdfFromAnchor(a);
+						return info?.isPdf ? info : null;
+					}
+				},
+				{
+					attr: 'data-video-embed',
+					prefixRe: /^[📎🎬🎥]/,
+					resolve: (a) => {
+						const info = resolveVideoFromAnchor(a);
+						return info?.isVideo ? info : null;
+					}
+				},
+				{
+					attr: 'data-html-embed',
+					prefixRe: /^[📎📄🌐]/,
+					resolve: (a) => {
+						const info = resolveHtmlFromAnchor(a);
+						return info?.isHtml ? info : null;
+					}
+				}
+			];
+
 			container.querySelectorAll<HTMLParagraphElement>('p').forEach((p) => {
-				if (p.closest('[data-pdf-embed]')) return;
+				if (p.closest('[data-pdf-embed], [data-video-embed], [data-html-embed]')) return;
 				const anchors = Array.from(p.querySelectorAll<HTMLAnchorElement>('a'));
 				if (anchors.length === 0) return;
-
-				const pdfMatches = anchors
-					.map((a) => ({ anchor: a, info: resolvePdfFromAnchor(a) }))
-					.filter((item): item is { anchor: HTMLAnchorElement; info: NonNullable<ReturnType<typeof resolvePdfFromAnchor>> } => Boolean(item.info?.isPdf));
-				if (pdfMatches.length === 0) return;
-
-				// 일반 본문 서술 문장 안의 인라인 PDF 링크는 유지하고,
-				// 에디터가 삽입한 전용 첨부 행(📎 / 📄 아이콘으로 시작하거나 미리보기+다운로드 쌍)만 카드로 변환
 				const rawText = (p.textContent || '').trim();
-				const hasAttachmentPrefix = /^[📎📄]/.test(rawText);
-				const hasPreviewAndDownload =
-					pdfMatches.some((m) => !m.info.isDownload) && pdfMatches.some((m) => m.info.isDownload);
 
-				if (!hasAttachmentPrefix && !hasPreviewAndDownload) return;
+				for (const upgrader of mediaUpgraders) {
+					const matches = anchors
+						.map((a) => upgrader.resolve(a))
+						.filter((info): info is NonNullable<typeof info> => Boolean(info));
+					if (matches.length === 0) continue;
 
-				const primary = pdfMatches.find((m) => !m.info.isDownload) || pdfMatches[0];
-				const downloadMatch = pdfMatches.find((m) => m.info.isDownload);
+					const hasAttachmentPrefix = upgrader.prefixRe.test(rawText);
+					const hasPreviewAndDownload =
+						matches.some((m) => !m.isDownload) && matches.some((m) => m.isDownload);
+					if (!hasAttachmentPrefix && !hasPreviewAndDownload) continue;
 
-				const cardHost = document.createElement('div');
-				cardHost.setAttribute('data-media-card-host', 'pdf');
-				p.replaceWith(cardHost);
+					const primary = matches.find((m) => !m.isDownload) || matches[0];
+					const downloadMatch = matches.find((m) => m.isDownload);
 
-				const instance = mount(PdfCard, {
-					target: cardHost,
-					props: {
-						url: primary.info.url,
-						title: primary.info.title,
-						downloadUrl: downloadMatch?.info.url || primary.info.downloadUrl || ''
-					}
-				});
-				mountedComponents.push(instance);
-			});
-
-			// 본문 내 전용 동영상 첨부 문단(예: Tiptap이 삽입한 "📎/🎬 영상.mp4 — 미리보기 · 다운로드")을
-			// Gmail 스타일 썸네일 카드(VideoCard)로 자동 업그레이드
-			container.querySelectorAll<HTMLParagraphElement>('p').forEach((p) => {
-				if (p.closest('[data-video-embed]') || p.closest('[data-pdf-embed]')) return;
-				const anchors = Array.from(p.querySelectorAll<HTMLAnchorElement>('a'));
-				if (anchors.length === 0) return;
-
-				const videoMatches = anchors
-					.map((a) => ({ anchor: a, info: resolveVideoFromAnchor(a) }))
-					.filter(
-						(item): item is { anchor: HTMLAnchorElement; info: NonNullable<ReturnType<typeof resolveVideoFromAnchor>> } =>
-							Boolean(item.info?.isVideo)
-					);
-				if (videoMatches.length === 0) return;
-
-				const rawText = (p.textContent || '').trim();
-				const hasAttachmentPrefix = /^[📎🎬🎥]/.test(rawText);
-				const hasPreviewAndDownload =
-					videoMatches.some((m) => !m.info.isDownload) && videoMatches.some((m) => m.info.isDownload);
-
-				if (!hasAttachmentPrefix && !hasPreviewAndDownload) return;
-
-				const primary = videoMatches.find((m) => !m.info.isDownload) || videoMatches[0];
-				const downloadMatch = videoMatches.find((m) => m.info.isDownload);
-
-				const cardHost = document.createElement('div');
-				cardHost.setAttribute('data-media-card-host', 'video');
-				p.replaceWith(cardHost);
-
-				const instance = mount(VideoCard, {
-					target: cardHost,
-					props: {
-						url: primary.info.url,
-						title: primary.info.title,
-						downloadUrl: downloadMatch?.info.url || primary.info.downloadUrl || ''
-					}
-				});
-				mountedComponents.push(instance);
-			});
-
-			// 본문 내 전용 HTML 첨부 문단(예: Tiptap이 삽입한 "📎/📄/🌐 파일.html — 미리보기 · 다운로드")을
-			// Gmail 스타일 카드(HtmlCard)로 자동 업그레이드 (PdfCard/VideoCard와 동일 트레이에 배치)
-			container.querySelectorAll<HTMLParagraphElement>('p').forEach((p) => {
-				if (p.closest('[data-html-embed]') || p.closest('[data-pdf-embed]') || p.closest('[data-video-embed]')) return;
-				const anchors = Array.from(p.querySelectorAll<HTMLAnchorElement>('a'));
-				if (anchors.length === 0) return;
-
-				const htmlMatches = anchors
-					.map((a) => ({ anchor: a, info: resolveHtmlFromAnchor(a) }))
-					.filter(
-						(item): item is { anchor: HTMLAnchorElement; info: NonNullable<ReturnType<typeof resolveHtmlFromAnchor>> } =>
-							Boolean(item.info?.isHtml)
-					);
-				if (htmlMatches.length === 0) return;
-
-				const rawText = (p.textContent || '').trim();
-				const hasAttachmentPrefix = /^[📎📄🌐]/.test(rawText);
-				const hasPreviewAndDownload =
-					htmlMatches.some((m) => !m.info.isDownload) && htmlMatches.some((m) => m.info.isDownload);
-
-				if (!hasAttachmentPrefix && !hasPreviewAndDownload) return;
-
-				const primary = htmlMatches.find((m) => !m.info.isDownload) || htmlMatches[0];
-				const downloadMatch = htmlMatches.find((m) => m.info.isDownload);
-
-				const cardHost = document.createElement('div');
-				cardHost.setAttribute('data-media-card-host', 'html');
-				p.replaceWith(cardHost);
-
-				const instance = mount(HtmlCard, {
-					target: cardHost,
-					props: {
-						url: primary.info.url,
-						title: primary.info.title,
-						downloadUrl: downloadMatch?.info.url || primary.info.downloadUrl || ''
-					}
-				});
-				mountedComponents.push(instance);
+					const marker = document.createElement('div');
+					marker.setAttribute(upgrader.attr, primary.url);
+					if (primary.title) marker.setAttribute('data-title', primary.title);
+					const dlUrl = downloadMatch?.url || primary.downloadUrl || '';
+					if (dlUrl) marker.setAttribute('data-download-url', dlUrl);
+					p.replaceWith(marker);
+					break;
+				}
 			});
 
 			// 본문 내 PDF / 동영상 / HTML / 텍스트 링크 힌트 부여 및 PWA 새 창 열림 방지(target="_blank" 제거)
@@ -434,7 +374,6 @@
 		return () => {
 			cancelled = true;
 			registryHandle?.destroy();
-			mountedComponents.forEach((inst) => unmount(inst));
 		};
 	});
 </script>

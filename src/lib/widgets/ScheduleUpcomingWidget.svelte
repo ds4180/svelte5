@@ -9,6 +9,7 @@
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
 	import { getSchedules, type ScheduleEventDto } from '$lib/api/schedule';
+	import { formatDDay } from '$lib/utils';
 
 	let {
 		title = '다가오는 사내 일정',
@@ -34,14 +35,12 @@
 	}
 
 	function computeDdayBadge(dateStr: string): { label: string; badgeClass: string } {
-		const today = new Date();
-		today.setHours(0, 0, 0, 0);
-		const target = new Date(`${dateStr}T00:00:00`);
-		const diffDays = Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
-		if (diffDays <= 0) return { label: '오늘', badgeClass: 'bg-rose-500 text-white' };
-		if (diffDays === 1) return { label: '내일', badgeClass: 'bg-amber-500 text-white' };
-		if (diffDays <= 7) return { label: `D-${diffDays}`, badgeClass: 'bg-blue-600 text-white' };
-		return { label: `D-${diffDays}`, badgeClass: 'bg-slate-200 text-slate-700' };
+		const raw = formatDDay(dateStr);
+		if (raw === 'D-Day') return { label: '오늘', badgeClass: 'bg-rose-500 text-white' };
+		if (raw === 'D-1') return { label: '내일', badgeClass: 'bg-amber-500 text-white' };
+		const num = Number(raw.replace('D-', ''));
+		if (Number.isFinite(num) && num <= 7) return { label: raw, badgeClass: 'bg-blue-600 text-white' };
+		return { label: raw, badgeClass: 'bg-slate-200 text-slate-700' };
 	}
 
 	const CATEGORY_LABELS: Record<string, string> = {

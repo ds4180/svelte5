@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
-	import { fastApi } from '$lib/api';
+	import {
+		deletePageWidgetEntry,
+		derivePageWidgetKey,
+		getPageWidgetEntry,
+		upsertPageWidgetEntry
+	} from '$lib/api/pageWidget';
 	import { toast } from '$lib/runes/toast.svelte';
 
 	let {
@@ -24,20 +29,11 @@
 	const cap = $derived(Number(maxCapacity || 0));
 	const myStatus = $derived(summary?.my_entry?.value_str || '');
 
-	function deriveKey() {
-		if (key && key.trim()) return key.trim();
-		if (typeof window !== 'undefined') {
-			const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '_');
-			if (slug) return `attend_${slug}`;
-		}
-		return 'event-attend-default';
-	}
-
 	async function load() {
 		try {
-			summary = await fastApi('GET', `/api/v1/page/widget-entry/attendance/${encodeURIComponent(resolvedKey)}`, {}, { offline: false });
-		} catch {
-			// ignore
+			summary = await getPageWidgetEntry('attendance', resolvedKey);
+		} catch (e) {
+			console.error('[AttendanceWidget] 로드 실패:', e);
 		}
 	}
 
@@ -50,15 +46,13 @@
 		busy = true;
 		try {
 			if (myStatus === status) {
-				summary = await fastApi('DELETE', `/api/v1/page/widget-entry/attendance/${encodeURIComponent(resolvedKey)}`, {}, { offline: false });
+				summary = await deletePageWidgetEntry('attendance', resolvedKey);
 				toast.info('참석 응답을 취소했습니다.');
 			} else {
-				summary = await fastApi(
-					'POST',
-					`/api/v1/page/widget-entry/attendance/${encodeURIComponent(resolvedKey)}`,
-					{ value_str: status, title, payload: cap > 0 ? { max_capacity: cap } : {} },
-					{ offline: false }
-				);
+				summary = await upsertPageWidgetEntry('attendance', resolvedKey, {
+					value_str: status,
+					title
+				});
 				toast.success(status === 'ATTEND' ? '참석 신청되었습니다.' : status === 'ABSENT' ? '불참으로 기록되었습니다.' : '미정으로 기록되었습니다.');
 			}
 		} catch (e: any) {
@@ -69,7 +63,7 @@
 	}
 
 	onMount(() => {
-		resolvedKey = deriveKey();
+		resolvedKey = derivePageWidgetKey(key, 'attend');
 		load();
 	});
 </script>

@@ -9,6 +9,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import * as api from '$lib/api/admin';
+	import { AVAILABLE_SERVICE_PLUGINS } from '$lib/engines/loader';
 	import { toast } from '$lib/runes/toast.svelte';
 	import { getSiteTitle } from '$lib/config/site';
 	import {
@@ -60,15 +61,8 @@
 
 	onMount(loadAll);
 
-	// 사용 가능한 프론트엔드 서비스 플러그인 목록 ($lib/index.ts 기준)
-	const AVAILABLE_PLUGINS = [
-		'CommentEngine',
-		'CommentFileUploadEngine',
-		'UploadEngine',
-		'ReactionEngine',
-		'ReadReceiptEngine',
-		'SurveyServiceEngine'
-	];
+	// 사용 가능한 프론트엔드 서비스 플러그인 목록 ($lib/engines/loader.ts SSOT)
+	const AVAILABLE_PLUGINS = AVAILABLE_SERVICE_PLUGINS;
 
 	// --- [CRUD Helpers] ---
 	let showModal = $state(false);

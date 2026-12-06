@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
-	import { fastApi } from '$lib/api';
+	import {
+		derivePageWidgetKey,
+		getPageWidgetEntry,
+		upsertPageWidgetEntry
+	} from '$lib/api/pageWidget';
 	import { toast } from '$lib/runes/toast.svelte';
 
 	let { key = '', label = '북마크', user = null }: { key?: string; label?: string; user?: any } = $props();
@@ -9,20 +13,11 @@
 	let busy = $state(false);
 	let summary = $state<any>({ bookmarked: false, total_count: 0 });
 
-	function deriveKey() {
-		if (key && key.trim()) return key.trim();
-		if (typeof window !== 'undefined') {
-			const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '_');
-			if (slug) return `bm_${slug}`;
-		}
-		return 'page-bookmark-default';
-	}
-
 	async function load() {
 		try {
-			summary = await fastApi('GET', `/api/v1/page/widget-entry/bookmark/${encodeURIComponent(resolvedKey)}`, {}, { offline: false });
-		} catch {
-			// ignore
+			summary = await getPageWidgetEntry('bookmark', resolvedKey);
+		} catch (e) {
+			console.error('[BookmarkWidget] 로드 실패:', e);
 		}
 	}
 
@@ -34,7 +29,7 @@
 		}
 		busy = true;
 		try {
-			summary = await fastApi('POST', `/api/v1/page/widget-entry/bookmark/${encodeURIComponent(resolvedKey)}`, { value_str: 'BOOKMARKED', title: label }, { offline: false });
+			summary = await upsertPageWidgetEntry('bookmark', resolvedKey, { value_str: 'BOOKMARKED', title: label });
 			toast.success(summary.bookmarked ? '북마크에 저장했습니다.' : '북마크를 해제했습니다.');
 		} catch (e: any) {
 			toast.error(e?.detail || '북마크 처리에 실패했습니다.');
@@ -44,7 +39,7 @@
 	}
 
 	onMount(() => {
-		resolvedKey = deriveKey();
+		resolvedKey = derivePageWidgetKey(key, 'bm');
 		load();
 	});
 </script>

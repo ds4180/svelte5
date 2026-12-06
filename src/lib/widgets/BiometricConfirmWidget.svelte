@@ -2,8 +2,15 @@
 	import { onMount } from 'svelte';
 	import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser';
 	import { fastApi } from '$lib/api';
+	import {
+		derivePageWidgetKey,
+		getPageConfirmStatus,
+		getPageConfirmers,
+		submitPageConfirm
+	} from '$lib/api/pageWidget';
 	import { getAuthContext } from '$lib/runes/auth.svelte';
 	import { toast } from '$lib/runes/toast.svelte';
+	import { formatDateTime } from '$lib/utils';
 	import Icon from '@iconify/svelte';
 
 	let {
@@ -48,12 +55,7 @@
 		if (!resolvedKey || loadingConfirmers) return;
 		loadingConfirmers = true;
 		try {
-			const res = await fastApi<any>(
-				'GET',
-				`/api/v1/page/admin/confirmers/${encodeURIComponent(resolvedKey)}`,
-				{},
-				{ offline: false }
-			);
+			const res = await getPageConfirmers<any>(resolvedKey);
 			confirmers = Array.isArray(res?.confirmers) ? res.confirmers : [];
 			totalCount = Number(res?.total_count ?? confirmers.length);
 		} catch (err: any) {
@@ -70,48 +72,17 @@
 		}
 	}
 
-	function deriveDefaultKey(): string {
-		if (key && key.trim()) return key.trim();
-		if (typeof window !== 'undefined') {
-			const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '_');
-			if (slug) return `bio_${slug}`;
-		}
-		return 'bio_page_default';
-	}
-
-	function formatTime(iso?: string | null): string {
-		if (!iso) return '';
-		try {
-			const d = new Date(iso);
-			if (Number.isNaN(d.getTime())) return iso;
-			return d.toLocaleString('ko-KR', {
-				year: 'numeric',
-				month: '2-digit',
-				day: '2-digit',
-				hour: '2-digit',
-				minute: '2-digit'
-			});
-		} catch {
-			return iso;
-		}
-	}
-
 	async function loadStatus() {
 		loading = true;
 		try {
-			const res = await fastApi<any>(
-				'GET',
-				`/api/v1/page/confirm/${encodeURIComponent(resolvedKey)}`,
-				{},
-				{ offline: false }
-			);
+			const res = await getPageConfirmStatus<any>(resolvedKey);
 			confirmed = Boolean(res?.confirmed && res?.method === 'biometric');
 			confirmedMethod = res?.method || null;
 			deviceName = res?.device_name || null;
 			confirmedAt = res?.confirmed_at || null;
 			totalCount = Number(res?.total_count || 0);
-		} catch {
-			// ignore
+		} catch (err) {
+			console.error('[BiometricConfirmWidget] 상태 로드 실패:', err);
 		} finally {
 			loading = false;
 		}
@@ -163,17 +134,12 @@
 				return;
 			}
 
-			// 4단계: 페이지 필독 확인 AuditLog 기록 (서버측 120초 이내 BiometricAuthLog 교차 검증)
-			const res = await fastApi<any>(
-				'POST',
-				`/api/v1/page/confirm/${encodeURIComponent(resolvedKey)}`,
-				{
-					method: 'biometric',
-					title,
-					device_name: bioRes.device_name || ''
-				},
-				{ offline: false }
-			);
+			// 4단계: 통합 원장 기록 (서버측 120초 이내 BiometricAuthLog 교차 검증)
+			const res = await submitPageConfirm<any>(resolvedKey, {
+				method: 'biometric',
+				title,
+				device_name: bioRes.device_name || ''
+			});
 
 			confirmed = Boolean(res?.confirmed);
 			confirmedMethod = res?.method || 'biometric';
@@ -203,7 +169,7 @@
 
 	onMount(() => {
 		webauthnSupported = browserSupportsWebAuthn();
-		resolvedKey = deriveDefaultKey();
+		resolvedKey = derivePageWidgetKey(key, 'bio');
 		loadStatus();
 	});
 </script>
@@ -254,7 +220,7 @@
 							· [{deviceName}]
 						{/if}
 						{#if confirmedAt}
-							· {formatTime(confirmedAt)}
+							· {formatDateTime(confirmedAt)}
 						{/if}
 					</p>
 				{:else}
@@ -338,7 +304,7 @@
 									</span>
 								{/if}
 							</div>
-							<span class="text-[11px] font-medium text-slate-500">{formatTime(item.confirmed_at)}</span>
+							<span class="text-[11px] font-medium text-slate-500">{formatDateTime(item.confirmed_at)}</span>
 						</div>
 					{/each}
 				</div>

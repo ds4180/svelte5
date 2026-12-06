@@ -25,7 +25,11 @@
 	} from '$lib/utils/servicePermission';
 	import {
 		updateBoardServicePermissionOption,
-		groupServiceAppsByRegistry
+		groupServiceAppsByRegistry,
+		getServiceEntryAppId,
+		hasServiceAppId,
+		toggleServiceAppEntry,
+		cloneBundleEntries
 	} from '$lib/services/serviceAdminHelper';
 	import PushOptionSection from '$lib/components/PushOptionSection.svelte';
 	import Icon from '@iconify/svelte';
@@ -70,7 +74,7 @@
 		min_read_rank: 0,
 		min_write_rank: 2,
 		service_instance_id: /** @type {number|null} */ (null),
-		service_app_ids: /** @type {number[]} */ ([]),
+		service_app_ids: /** @type {any[]} */ ([]),
 		fields_def: /** @type {any[]} */ ([]),
 		options: /** @type {Record<string, any>} */ (structuredClone(DEFAULT_BOARD_OPTIONS)),
 		is_active: true
@@ -198,12 +202,7 @@
 
 	/** @param {number} appId */
 	function toggleBoardServiceApp(appId) {
-		const current = editingBoard.service_app_ids || [];
-		if (current.includes(appId)) {
-			editingBoard.service_app_ids = current.filter((id) => id !== appId);
-		} else {
-			editingBoard.service_app_ids = [...current, appId];
-		}
+		editingBoard.service_app_ids = toggleServiceAppEntry(editingBoard.service_app_ids, appId);
 	}
 
 	/**
@@ -219,26 +218,12 @@
 	}
 
 	/** @param {number | null} bundleId */
-	function extractServiceAppIds(rawList) {
-		if (!Array.isArray(rawList)) return [];
-		const seen = new Set();
-		const ids = [];
-		for (const item of rawList) {
-			const id =
-				item && typeof item === 'object' ? Number(item.app_id ?? item.id) : Number(item);
-			if (Number.isFinite(id) && id > 0 && !seen.has(id)) {
-				seen.add(id);
-				ids.push(id);
-			}
-		}
-		return ids;
-	}
-
 	function applyBundlePreset(bundleId) {
 		if (!bundleId) return;
 		const bundle = serviceInstances.find((i) => Number(i.id) === Number(bundleId));
 		if (!bundle) return;
-		editingBoard.service_app_ids = extractServiceAppIds(bundle.service_app_ids);
+		// 번들의 확장 레이아웃 객체({ app_id, row, display, wrap, align })를 손실 없이 보존 복사
+		editingBoard.service_app_ids = cloneBundleEntries(bundle.service_app_ids);
 		toast.info(`'${bundle.name}' 번들 구성을 프리셋으로 불러왔습니다. 필요에 맞게 조정하세요.`);
 	}
 
@@ -1124,13 +1109,18 @@
 							<div
 								class="flex flex-wrap gap-1.5 rounded-xl border border-blue-100 bg-blue-50/50 p-2.5"
 							>
-								{#each editingBoard.service_app_ids as appId, idx (appId + '-' + idx)}
+								{#each editingBoard.service_app_ids as entry, idx (getServiceEntryAppId(entry) + '-' + idx)}
+									{@const appId = getServiceEntryAppId(entry)}
 									{@const appObj = serviceApps.find((a) => a.id === appId)}
+									{@const layoutDisplay = entry && typeof entry === 'object' ? entry.display : null}
 									<div
 										class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs shadow-xs"
 									>
 										<span class="font-black text-blue-600">{idx + 1}.</span>
 										<span class="font-bold text-slate-800">{appObj?.name || `모듈 #${appId}`}</span>
+										{#if layoutDisplay && layoutDisplay !== 'block'}
+											<span class="rounded bg-violet-50 px-1 py-0.5 text-[10px] font-black text-violet-600">{layoutDisplay}</span>
+										{/if}
 										<button
 											type="button"
 											disabled={idx === 0}
@@ -1185,7 +1175,7 @@
 										</div>
 										<div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
 											{#each group.apps as app (app.id)}
-												{@const checked = (editingBoard.service_app_ids || []).includes(app.id)}
+												{@const checked = hasServiceAppId(editingBoard.service_app_ids, app.id)}
 												<label
 													class="flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-xs transition {checked
 														? 'border-blue-300 bg-blue-50/60'

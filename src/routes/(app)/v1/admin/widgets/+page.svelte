@@ -195,39 +195,31 @@
 		showCreateModal = true;
 	}
 
+	const enginePresetOptions = $derived.by(() => {
+		const seen = new Set<string>(['html-template']);
+		const list: Array<{ id: string; label: string; defaultProps: Record<string, any> }> = [
+			{
+				id: 'html-template',
+				label: 'HTML/CSS 템플릿 직접 입력 (XSS 안전 살균)',
+				defaultProps: { title: '비상 연락망', phone: '064-000-0000' }
+			}
+		];
+		for (const w of widgets) {
+			if (!w.engine_id || seen.has(w.engine_id)) continue;
+			seen.add(w.engine_id);
+			list.push({
+				id: w.engine_id,
+				label: `${w.label} 프리셋 (${w.engine_id})`,
+				defaultProps: w.default_props || {}
+			});
+		}
+		return list;
+	});
+
 	function handleEnginePresetChange(engineId: string) {
 		newWidget.engine_id = engineId;
-		if (engineId === 'board-recent') {
-			newWidget.default_props_json = '{\n  "slug": "free",\n  "limit": 4,\n  "layout": "card",\n  "title": "💬 자유게시판 최신글"\n}';
-		} else if (engineId === 'kpi-grid') {
-			newWidget.default_props_json = '{\n  "title": "핵심 지표",\n  "items": [\n    { "label": "지표 1", "value": "100%", "sub": "정상", "tone": "emerald" },\n    { "label": "지표 2", "value": "12건", "sub": "금주 누적", "tone": "blue" }\n  ]\n}';
-		} else if (engineId === 'tabs') {
-			newWidget.default_props_json = '{\n  "title": "단계별 안내",\n  "mode": "steps",\n  "items": [\n    { "label": "1단계", "content": "<p>첫 번째 안내 내용</p>" },\n    { "label": "2단계", "content": "<p>두 번째 안내 내용</p>" }\n  ]\n}';
-		} else if (engineId === 'schedule-upcoming') {
-			newWidget.default_props_json = '{\n  "title": "📅 다가오는 일정",\n  "limit": 5,\n  "days": 30,\n  "category": "GLOBAL"\n}';
-		} else if (engineId === 'read-confirm') {
-			newWidget.default_props_json = '{\n  "key": "notice-2026",\n  "title": "공지사항 필독 확인",\n  "buttonText": "숙지 완료 확인"\n}';
-		} else if (engineId === 'biometric-confirm') {
-			newWidget.default_props_json = '{\n  "key": "bio-safety-2026",\n  "title": "지문인식 필독 전자서명",\n  "buttonText": "지문인식으로 확인 서명"\n}';
-		} else if (engineId === 'approval') {
-			newWidget.default_props_json = '{\n  "key": "doc-approval-2026",\n  "title": "📋 문서 승인 · 결재",\n  "approveRank": 4\n}';
-		} else if (engineId === 'countdown') {
-			newWidget.default_props_json = '{\n  "title": "⏳ 마감까지 남은 시간",\n  "target": "2026-12-31T18:00:00+09:00",\n  "doneText": "🎉 마감되었습니다.",\n  "tone": "blue"\n}';
-		} else if (engineId === 'timeline') {
-			newWidget.default_props_json = '{\n  "title": "🗺️ 진행 단계",\n  "items": [\n    { "date": "1단계", "title": "준비", "desc": "사전 점검", "status": "done" },\n    { "date": "2단계", "title": "진행", "desc": "현장 적용", "status": "active" }\n  ]\n}';
-		} else if (engineId === 'checklist') {
-			newWidget.default_props_json = '{\n  "key": "custom-check",\n  "title": "✅ 점검표",\n  "items": ["항목 1 확인", "항목 2 확인"]\n}';
-		} else if (engineId === 'faq') {
-			newWidget.default_props_json = '{\n  "title": "❓ FAQ",\n  "items": [{ "q": "자주 묻는 질문", "a": "답변 내용" }]\n}';
-		} else if (engineId === 'link-grid') {
-			newWidget.default_props_json = '{\n  "title": "🚀 빠른 바로가기",\n  "cols": 3,\n  "items": [{ "label": "공지사항", "desc": "최신 공지", "href": "/v1/board/notice", "icon": "ph:megaphone-bold", "tone": "blue" }]\n}';
-		} else if (engineId === 'chart-advanced') {
-			newWidget.default_props_json = '{\n  "preset": "dual-axis-ops",\n  "title": "📊 월별 운행 실적 & 정시율 추이",\n  "subtitle": "이중 Y축 + 목표 기준선 + 데이터 라벨",\n  "height": 340\n}';
-		} else if (engineId === 'html-template') {
-			newWidget.default_props_json = '{\n  "title": "비상 연락망",\n  "phone": "064-000-0000"\n}';
-		} else {
-			newWidget.default_props_json = '{}';
-		}
+		const matched = enginePresetOptions.find((opt) => opt.id === engineId);
+		newWidget.default_props_json = JSON.stringify(matched?.defaultProps || {}, null, 2);
 	}
 
 	async function submitCreateWidget() {
@@ -499,7 +491,7 @@
 					{ id: 'live', label: '실시간 데이터' },
 					{ id: 'media', label: '미디어 블록' },
 					{ id: 'data', label: '데이터 시각화' },
-					{ id: 'layout', label: 'HTML 템플릿' }
+					{ id: 'layout', label: '레이아웃' }
 				] as f}
 					<button
 						type="button"
@@ -873,35 +865,9 @@
 							onchange={(e) => handleEnginePresetChange((e.currentTarget as HTMLSelectElement).value)}
 							class="select select-bordered select-sm w-full text-xs font-bold"
 						>
-							<option value="html-template">HTML/CSS 템플릿 직접 입력 (XSS 안전 살균)</option>
-							<option value="board-recent">최신 게시물 엔진 프리셋 (board-recent)</option>
-							<option value="kpi-grid">KPI / 현황 숫자 카드 프리셋 (kpi-grid)</option>
-							<option value="tabs">탭 / 단계별 매뉴얼 프리셋 (tabs)</option>
-							<option value="schedule-upcoming">일정 미니 위젯 프리셋 (schedule-upcoming)</option>
-							<option value="read-confirm">필독 확인 버튼 프리셋 (read-confirm)</option>
-							<option value="biometric-confirm">지문인식 필독 서명 프리셋 (biometric-confirm)</option>
-							<option value="approval">승인 · 결재 위젯 프리셋 (approval)</option>
-							<option value="reaction">좋아요 · 반응 위젯 프리셋 (reaction)</option>
-							<option value="attendance">참석 · 신청 여부 프리셋 (attendance)</option>
-							<option value="vote">간편 투표 위젯 프리셋 (vote)</option>
-							<option value="rating">별점 · 평가 위젯 프리셋 (rating)</option>
-							<option value="bookmark">북마크 · 스크랩 위젯 프리셋 (bookmark)</option>
-							<option value="subscribe">알림 구독 위젯 프리셋 (subscribe)</option>
-							<option value="share">공유하기 위젯 프리셋 (share)</option>
-							<option value="report">신고 접수 위젯 프리셋 (report)</option>
-							<option value="my-status">내 현황 대시보드 프리셋 (my-status)</option>
-							<option value="alert-banner">실시간 긴급공지 배너 프리셋 (alert-banner)</option>
-							<option value="page-toc">페이지 자동 목차 프리셋 (page-toc)</option>
-							<option value="countdown">디데이 / 카운트다운 프리셋 (countdown)</option>
-							<option value="timeline">타임라인 / 진행 단계 프리셋 (timeline)</option>
-							<option value="checklist">인터랙티브 체크리스트 프리셋 (checklist)</option>
-							<option value="faq">검색형 FAQ 아코디언 프리셋 (faq)</option>
-							<option value="link-grid">퀵링크 포털 그리드 프리셋 (link-grid)</option>
-							<option value="chart-advanced">고급 복합 차트 프리셋 (chart-advanced)</option>
-							<option value="chart">기본 차트 엔진 프리셋 (chart)</option>
-							<option value="slider">이미지 슬라이더 프리셋 (slider)</option>
-							<option value="pdf-embed">PDF 카드 프리셋 (pdf-embed)</option>
-							<option value="video-embed">동영상 카드 프리셋 (video-embed)</option>
+							{#each enginePresetOptions as opt (opt.id)}
+								<option value={opt.id}>{opt.label}</option>
+							{/each}
 						</select>
 					</div>
 					<div>

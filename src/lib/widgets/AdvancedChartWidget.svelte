@@ -1,189 +1,31 @@
 <script lang="ts">
 	/**
 	 * ============================================================================
-	 * [고급 Chart.js 위젯 (src/lib/widgets/AdvancedChartWidget.svelte)]
+	 * [고급 Chart.js Pro 위젯 (src/lib/widgets/AdvancedChartWidget.svelte)]
 	 * ============================================================================
 	 * Chart.js v4 고급 기능 총집합 (외부 CDN/플러그인 없이 100% 자체 구현):
-	 * - 복합 차트(Mixed: Bar + Line + Area) & 이중 Y축(좌측 y + 우측 y1)
-	 * - Canvas 선형 그라데이션 채우기(gradientFill)
-	 * - 커스텀 인라인 플러그인: 목표 기준선(referenceLine), 데이터 라벨(showDataLabels)
-	 * - 다차원 레이더(Radar) / 극좌표(PolarArea) / 도넛(Doughnut) 차트
-	 * - 인터랙티브 툴바: 데이터 표(Table) 전환 + 고해상도 PNG 다운로드
-	 *
-	 * 사용 예시:
-	 *   <div data-widget="chart-advanced" data-preset="dual-axis-ops"></div>
-	 *   <div data-widget="chart-advanced" data-preset="radar-quality"></div>
-	 *   <div data-widget="chart-radar"></div>
+	 * - 차트 유형: 세로/가로 막대, 꺾은선(곡선·직선·계단형·점선), 복합(Bar+Line),
+	 *   이중 Y축(y + y1), 누적(Stacked), 원형(Pie), 도넛(Doughnut), 레이더(Radar), 극좌표(PolarArea)
+	 * - 커스텀 Canvas 플러그인: 목표 구간 음영(targetBand), 목표 기준선(referenceLine),
+	 *   도넛 중앙 KPI 텍스트(centerText), 수치/퍼센트 데이터 라벨(showDataLabels)
+	 * - 인터랙티브 툴바: 데이터 표(Table) 전환 · CSV 엑셀 다운로드 · 흰 배경 PNG 저장
 	 */
 	import { Chart, registerables, type ChartConfiguration, type Plugin } from 'chart.js';
 	import Icon from '@iconify/svelte';
+	import {
+		ADVANCED_CHART_PRESETS,
+		type AdvancedChartConfig,
+		type AdvancedDatasetConfig,
+		type ReferenceLineConfig,
+		type TargetBandConfig
+	} from '$lib/config/chartPresets';
 
 	Chart.register(...registerables);
 	Chart.defaults.font.family =
 		"'Noto Sans KR', 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
 	Chart.defaults.locale = 'ko-KR';
 
-	export interface ReferenceLineConfig {
-		value: number;
-		label?: string;
-		axis?: 'y' | 'y1';
-		color?: string;
-	}
-
-	export interface AdvancedDatasetConfig {
-		label: string;
-		data: number[];
-		type?: 'bar' | 'line' | 'radar' | 'polarArea' | 'doughnut';
-		yAxisID?: 'y' | 'y1';
-		color?: string;
-		gradientFill?: boolean;
-		fill?: boolean;
-		tension?: number;
-		borderDash?: number[];
-		unit?: string;
-		borderRadius?: number;
-		order?: number;
-	}
-
-	export interface AdvancedChartConfig {
-		chartType?: 'bar' | 'line' | 'radar' | 'polarArea' | 'doughnut';
-		labels?: string[];
-		datasets?: AdvancedDatasetConfig[];
-		yLabel?: string;
-		yUnit?: string;
-		yMin?: number;
-		yMax?: number;
-		y1Label?: string;
-		y1Unit?: string;
-		y1Min?: number;
-		y1Max?: number;
-		stacked?: boolean;
-		showDataLabels?: boolean;
-		showLegend?: boolean;
-		referenceLine?: ReferenceLineConfig | null;
-		height?: number;
-	}
-
-	const PRESET_CONFIGS: Record<string, { title: string; subtitle: string; config: AdvancedChartConfig }> = {
-		'basic-bar': {
-			title: '📊 월별 기본 실적 막대 차트',
-			subtitle: '가장 많이 쓰는 기본 막대 차트 (데이터 라벨 + 표 전환 + PNG 저장)',
-			config: {
-				chartType: 'bar',
-				labels: ['1월', '2월', '3월', '4월', '5월', '6월'],
-				yLabel: '건수',
-				yUnit: '건',
-				yMin: 0,
-				showDataLabels: true,
-				showLegend: true,
-				datasets: [
-					{
-						label: '2026년 실적',
-						type: 'bar',
-						color: '#3b82f6',
-						unit: '건',
-						borderRadius: 8,
-						data: [120, 145, 132, 168, 184, 210]
-					}
-				]
-			}
-		},
-		'basic-doughnut': {
-			title: '🍩 항목별 구성 비율 (도넛 차트)',
-			subtitle: '부서·유형별 점유율을 한눈에 비교하는 기본 도넛 차트',
-			config: {
-				chartType: 'doughnut',
-				labels: ['정상 운행', '점검 대기', '예비 차량', '기타'],
-				yUnit: '대',
-				showDataLabels: false,
-				showLegend: true,
-				datasets: [
-					{
-						label: '차량 현황',
-						color: '#3b82f6',
-						unit: '대',
-						data: [68, 12, 15, 5]
-					}
-				]
-			}
-		},
-		'dual-axis-ops': {
-			title: '📊 월별 운행 실적 & 정시율 추이 (이중 Y축 복합 차트)',
-			subtitle: '막대(운행 건수) + 그라데이션 꺾은선(정시율 %) + 목표 기준선(98%)',
-			config: {
-				chartType: 'bar',
-				labels: ['7월', '8월', '9월', '10월', '11월', '12월'],
-				yLabel: '운행 건수',
-				yUnit: '회',
-				yMin: 0,
-				y1Label: '정시 운행률',
-				y1Unit: '%',
-				y1Min: 92,
-				y1Max: 100,
-				showDataLabels: true,
-				showLegend: true,
-				referenceLine: {
-					value: 98,
-					label: '목표 정시율 98%',
-					axis: 'y1',
-					color: '#ef4444'
-				},
-				datasets: [
-					{
-						label: '월간 운행 건수',
-						type: 'bar',
-						yAxisID: 'y',
-						color: '#3b82f6',
-						unit: '회',
-						borderRadius: 8,
-						order: 2,
-						data: [1240, 1310, 1285, 1390, 1420, 1465]
-					},
-					{
-						label: '정시 운행률',
-						type: 'line',
-						yAxisID: 'y1',
-						color: '#10b981',
-						unit: '%',
-						gradientFill: true,
-						tension: 0.35,
-						order: 1,
-						data: [96.8, 97.4, 98.1, 98.5, 98.9, 99.3]
-					}
-				]
-			}
-		},
-		'radar-quality': {
-			title: '🕸️ 6대 핵심 운영 지표 비교 (다차원 레이더 차트)',
-			subtitle: '전월 대비 금월 안전·정시·친절·정비·연비·공지이행 종합 평가',
-			config: {
-				chartType: 'radar',
-				labels: ['안전운행', '정시성', '고객친절', '차량정비', '연비효율', '공지이행'],
-				yMin: 60,
-				yMax: 100,
-				yUnit: '점',
-				showDataLabels: false,
-				showLegend: true,
-				datasets: [
-					{
-						label: '전월 실적',
-						color: '#94a3b8',
-						fill: true,
-						borderDash: [5, 4],
-						unit: '점',
-						data: [88, 85, 82, 86, 79, 84]
-					},
-					{
-						label: '금월 실적',
-						color: '#6366f1',
-						fill: true,
-						unit: '점',
-						data: [96, 94, 91, 93, 88, 97]
-					}
-				]
-			}
-		}
-	};
+	const PALETTE = ['#3b82f6', '#10b981', '#6366f1', '#f59e0b', '#ec4899', '#14b8a6', '#8b5cf6', '#ef4444'];
 
 	let {
 		preset = 'dual-axis-ops',
@@ -203,7 +45,7 @@
 	let chartInstance: Chart | null = null;
 	let showTable = $state(false);
 
-	const activePreset = $derived(PRESET_CONFIGS[preset] || PRESET_CONFIGS['dual-axis-ops']);
+	const activePreset = $derived(ADVANCED_CHART_PRESETS[preset] || ADVANCED_CHART_PRESETS['dual-axis-ops']);
 	const resolvedTitle = $derived(title || activePreset.title);
 	const resolvedSubtitle = $derived(subtitle || activePreset.subtitle);
 	const resolvedConfig = $derived<AdvancedChartConfig>({
@@ -211,7 +53,7 @@
 		...(config || {})
 	});
 	const resolvedHeight = $derived(
-		Math.max(240, Math.min(600, Number(resolvedConfig.height || height) || 340))
+		Math.max(240, Math.min(640, Number(resolvedConfig.height || height) || 340))
 	);
 
 	function hexToRgba(hex: string, alpha: number): string {
@@ -231,55 +73,160 @@
 		return hex;
 	}
 
-	function createReferenceLinePlugin(refLine?: ReferenceLineConfig | null): Plugin {
+	function createTargetBandPlugin(band?: TargetBandConfig | null, isHorizontal = false): Plugin {
 		return {
-			id: 'advancedReferenceLine',
-			afterDatasetsDraw(chart) {
-				if (!refLine || typeof refLine.value !== 'number') return;
-				const axisId = refLine.axis || 'y';
+			id: 'advancedTargetBand',
+			beforeDatasetsDraw(chart) {
+				if (!band || typeof band.min !== 'number' || typeof band.max !== 'number') return;
+				const axisId = isHorizontal ? 'x' : band.axis || 'y';
 				const scale = chart.scales?.[axisId];
 				if (!scale) return;
-				const yPos = scale.getPixelForValue(refLine.value);
+
 				const { left, right, top, bottom } = chart.chartArea;
-				if (yPos < top - 2 || yPos > bottom + 2) return;
-
 				const ctx = chart.ctx;
-				const color = refLine.color || '#ef4444';
+				const color = band.color || '#10b981';
+
 				ctx.save();
-				ctx.beginPath();
-				ctx.setLineDash([6, 4]);
-				ctx.lineWidth = 1.8;
-				ctx.strokeStyle = color;
-				ctx.moveTo(left, yPos);
-				ctx.lineTo(right, yPos);
-				ctx.stroke();
-				ctx.setLineDash([]);
-
-				if (refLine.label) {
-					ctx.font = "700 11px 'Noto Sans KR', sans-serif";
-					const padX = 7;
-					const textW = ctx.measureText(refLine.label).width;
-					const boxW = textW + padX * 2;
-					const boxH = 20;
-					const boxX = right - boxW - 6;
-					const boxY = Math.max(top + 2, yPos - boxH - 4);
-
-					ctx.fillStyle = color;
-					ctx.beginPath();
-					ctx.roundRect(boxX, boxY, boxW, boxH, 6);
-					ctx.fill();
-
-					ctx.fillStyle = '#ffffff';
-					ctx.textAlign = 'left';
-					ctx.textBaseline = 'middle';
-					ctx.fillText(refLine.label, boxX + padX, boxY + boxH / 2);
+				ctx.fillStyle = hexToRgba(color, 0.1);
+				if (isHorizontal) {
+					const x1 = Math.max(left, Math.min(right, scale.getPixelForValue(band.min)));
+					const x2 = Math.max(left, Math.min(right, scale.getPixelForValue(band.max)));
+					const rx = Math.min(x1, x2);
+					const rw = Math.abs(x2 - x1);
+					if (rw > 0) ctx.fillRect(rx, top, rw, bottom - top);
+				} else {
+					const y1 = Math.max(top, Math.min(bottom, scale.getPixelForValue(band.min)));
+					const y2 = Math.max(top, Math.min(bottom, scale.getPixelForValue(band.max)));
+					const ry = Math.min(y1, y2);
+					const rh = Math.abs(y2 - y1);
+					if (rh > 0) {
+						ctx.fillRect(left, ry, right - left, rh);
+						if (band.label) {
+							ctx.font = "700 10px 'Noto Sans KR', sans-serif";
+							ctx.fillStyle = hexToRgba(color, 0.9);
+							ctx.textAlign = 'left';
+							ctx.textBaseline = 'top';
+							ctx.fillText(band.label, left + 8, ry + 5);
+						}
+					}
 				}
 				ctx.restore();
 			}
 		};
 	}
 
-	function createDataLabelsPlugin(enabled: boolean, datasets: AdvancedDatasetConfig[]): Plugin {
+	function createReferenceLinePlugin(refLine?: ReferenceLineConfig | null, isHorizontal = false): Plugin {
+		return {
+			id: 'advancedReferenceLine',
+			afterDatasetsDraw(chart) {
+				if (!refLine || typeof refLine.value !== 'number') return;
+				const axisId = isHorizontal ? 'x' : refLine.axis || 'y';
+				const scale = chart.scales?.[axisId];
+				if (!scale) return;
+
+				const { left, right, top, bottom } = chart.chartArea;
+				const ctx = chart.ctx;
+				const color = refLine.color || '#ef4444';
+
+				ctx.save();
+				ctx.beginPath();
+				ctx.setLineDash([6, 4]);
+				ctx.lineWidth = 1.8;
+				ctx.strokeStyle = color;
+
+				if (isHorizontal) {
+					const xPos = scale.getPixelForValue(refLine.value);
+					if (xPos < left - 2 || xPos > right + 2) {
+						ctx.restore();
+						return;
+					}
+					ctx.moveTo(xPos, top);
+					ctx.lineTo(xPos, bottom);
+					ctx.stroke();
+					ctx.setLineDash([]);
+
+					if (refLine.label) {
+						ctx.font = "700 11px 'Noto Sans KR', sans-serif";
+						const padX = 7;
+						const textW = ctx.measureText(refLine.label).width;
+						const boxW = textW + padX * 2;
+						const boxH = 20;
+						const boxX = Math.max(left + 4, Math.min(right - boxW - 4, xPos - boxW / 2));
+						const boxY = top + 4;
+						ctx.fillStyle = color;
+						ctx.beginPath();
+						ctx.roundRect(boxX, boxY, boxW, boxH, 6);
+						ctx.fill();
+						ctx.fillStyle = '#ffffff';
+						ctx.textAlign = 'left';
+						ctx.textBaseline = 'middle';
+						ctx.fillText(refLine.label, boxX + padX, boxY + boxH / 2);
+					}
+				} else {
+					const yPos = scale.getPixelForValue(refLine.value);
+					if (yPos < top - 2 || yPos > bottom + 2) {
+						ctx.restore();
+						return;
+					}
+					ctx.moveTo(left, yPos);
+					ctx.lineTo(right, yPos);
+					ctx.stroke();
+					ctx.setLineDash([]);
+
+					if (refLine.label) {
+						ctx.font = "700 11px 'Noto Sans KR', sans-serif";
+						const padX = 7;
+						const textW = ctx.measureText(refLine.label).width;
+						const boxW = textW + padX * 2;
+						const boxH = 20;
+						const boxX = right - boxW - 6;
+						const boxY = Math.max(top + 2, yPos - boxH - 4);
+						ctx.fillStyle = color;
+						ctx.beginPath();
+						ctx.roundRect(boxX, boxY, boxW, boxH, 6);
+						ctx.fill();
+						ctx.fillStyle = '#ffffff';
+						ctx.textAlign = 'left';
+						ctx.textBaseline = 'middle';
+						ctx.fillText(refLine.label, boxX + padX, boxY + boxH / 2);
+					}
+				}
+				ctx.restore();
+			}
+		};
+	}
+
+	function createDoughnutCenterPlugin(centerText?: string, centerSubtext?: string): Plugin {
+		return {
+			id: 'advancedDoughnutCenter',
+			afterDatasetsDraw(chart) {
+				if (!centerText) return;
+				const { left, right, top, bottom } = chart.chartArea;
+				const cx = (left + right) / 2;
+				const cy = (top + bottom) / 2;
+				const ctx = chart.ctx;
+				ctx.save();
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillStyle = '#0f172a';
+				ctx.font = "900 20px 'Noto Sans KR', sans-serif";
+				ctx.fillText(centerText, cx, centerSubtext ? cy - 8 : cy);
+				if (centerSubtext) {
+					ctx.fillStyle = '#64748b';
+					ctx.font = "700 11px 'Noto Sans KR', sans-serif";
+					ctx.fillText(centerSubtext, cx, cy + 14);
+				}
+				ctx.restore();
+			}
+		};
+	}
+
+	function createDataLabelsPlugin(
+		enabled: boolean,
+		datasets: AdvancedDatasetConfig[],
+		chartType: string,
+		isHorizontal: boolean
+	): Plugin {
 		return {
 			id: 'advancedDataLabels',
 			afterDatasetsDraw(chart) {
@@ -287,8 +234,30 @@
 				const ctx = chart.ctx;
 				ctx.save();
 				ctx.font = "700 11px 'Noto Sans KR', sans-serif";
-				ctx.textAlign = 'center';
-				ctx.textBaseline = 'bottom';
+
+				if (chartType === 'pie' || chartType === 'doughnut') {
+					const ds = chart.data.datasets[0];
+					const meta = chart.getDatasetMeta(0);
+					if (!ds || !meta) {
+						ctx.restore();
+						return;
+					}
+					const nums = (ds.data as number[]).map((v) => Number(v || 0));
+					const sum = nums.reduce((a, b) => a + b, 0);
+					ctx.textAlign = 'center';
+					ctx.textBaseline = 'middle';
+					meta.data.forEach((arc: any, idx: number) => {
+						const val = nums[idx];
+						if (!val || sum <= 0) return;
+						const pct = Math.round((val / sum) * 100);
+						if (pct < 5) return;
+						const pos = arc.tooltipPosition();
+						ctx.fillStyle = '#ffffff';
+						ctx.fillText(`${pct}%`, pos.x, pos.y);
+					});
+					ctx.restore();
+					return;
+				}
 
 				chart.data.datasets.forEach((ds, dsIdx) => {
 					const meta = chart.getDatasetMeta(dsIdx);
@@ -299,7 +268,15 @@
 						if (typeof rawVal !== 'number') return;
 						const label = `${rawVal.toLocaleString('ko-KR')}${unit}`;
 						ctx.fillStyle = meta.type === 'line' ? '#047857' : '#334155';
-						ctx.fillText(label, el.x, el.y - 6);
+						if (isHorizontal) {
+							ctx.textAlign = 'left';
+							ctx.textBaseline = 'middle';
+							ctx.fillText(label, el.x + 6, el.y);
+						} else {
+							ctx.textAlign = 'center';
+							ctx.textBaseline = 'bottom';
+							ctx.fillText(label, el.x, el.y - 6);
+						}
 					});
 				});
 				ctx.restore();
@@ -309,23 +286,26 @@
 
 	function buildChartConfig(cfg: AdvancedChartConfig, canvas: HTMLCanvasElement): ChartConfiguration {
 		const chartType = cfg.chartType || 'bar';
-		const isRadial = chartType === 'radar' || chartType === 'polarArea' || chartType === 'doughnut';
+		const isHorizontal = chartType === 'bar' && Boolean(cfg.horizontal);
+		const isPieLike = chartType === 'pie' || chartType === 'doughnut' || chartType === 'polarArea';
+		const isRadial = isPieLike || chartType === 'radar';
 		const datasets = cfg.datasets || [];
-		const hasY1 = !isRadial && datasets.some((d) => d.yAxisID === 'y1');
+		const hasY1 = !isRadial && !isHorizontal && datasets.some((d) => d.yAxisID === 'y1');
 
 		const ctx = canvas.getContext('2d');
 		const builtDatasets = datasets.map((ds, i) => {
-			const palette = ['#3b82f6', '#10b981', '#6366f1', '#f59e0b', '#ec4899', '#14b8a6'];
-			const baseColor = ds.color || palette[i % palette.length];
+			const baseColor = ds.color || PALETTE[i % PALETTE.length];
 			const dsType = ds.type || (chartType === 'bar' || chartType === 'line' ? chartType : undefined);
 
-			let bg: any =
-				chartType === 'doughnut' || chartType === 'polarArea'
-					? ds.data.map((_, idx) => hexToRgba(palette[idx % palette.length], 0.85))
-					: hexToRgba(baseColor, dsType === 'bar' ? 0.82 : 0.2);
+			let bg: any = isPieLike
+				? ds.data.map((_, idx) => hexToRgba(PALETTE[idx % PALETTE.length], 0.86))
+				: hexToRgba(baseColor, dsType === 'bar' ? 0.84 : 0.2);
+
 			if (ds.gradientFill && ctx && !isRadial) {
-				const grad = ctx.createLinearGradient(0, 0, 0, resolvedHeight);
-				grad.addColorStop(0, hexToRgba(baseColor, 0.36));
+				const grad = isHorizontal
+					? ctx.createLinearGradient(0, 0, canvas.width || 400, 0)
+					: ctx.createLinearGradient(0, 0, 0, resolvedHeight);
+				grad.addColorStop(0, hexToRgba(baseColor, 0.38));
 				grad.addColorStop(1, hexToRgba(baseColor, 0.02));
 				bg = grad;
 			}
@@ -333,20 +313,16 @@
 			return {
 				label: ds.label,
 				data: ds.data,
-				...(dsType && !isRadial ? { type: dsType } : {}),
-				...(ds.yAxisID && !isRadial ? { yAxisID: ds.yAxisID } : {}),
+				...(dsType && !isRadial && !isHorizontal ? { type: dsType } : {}),
+				...(ds.yAxisID && !isRadial && !isHorizontal ? { yAxisID: ds.yAxisID } : {}),
 				backgroundColor: bg,
-				borderColor: chartType === 'doughnut' || chartType === 'polarArea' ? '#ffffff' : baseColor,
-				borderWidth:
-					chartType === 'doughnut' || chartType === 'polarArea'
-						? 2
-						: dsType === 'line' || chartType === 'radar'
-							? 2.5
-							: 1.5,
-				borderRadius: dsType === 'bar' ? (ds.borderRadius ?? 6) : 0,
+				borderColor: isPieLike ? '#ffffff' : baseColor,
+				borderWidth: isPieLike ? 2 : dsType === 'line' || chartType === 'radar' ? 2.5 : 1.5,
+				borderRadius: dsType === 'bar' || isHorizontal ? (ds.borderRadius ?? 6) : 0,
 				borderDash: ds.borderDash,
 				fill: ds.gradientFill ? true : Boolean(ds.fill),
-				tension: ds.tension ?? (dsType === 'line' ? 0.3 : 0),
+				stepped: dsType === 'line' ? Boolean(ds.stepped) : false,
+				tension: dsType === 'line' && !ds.stepped ? (ds.tension ?? 0.3) : 0,
 				pointRadius: dsType === 'line' || chartType === 'radar' ? 4 : 0,
 				pointHoverRadius: 6,
 				pointBackgroundColor: '#ffffff',
@@ -364,58 +340,81 @@
 							max: cfg.yMax ?? 100,
 							angleLines: { color: '#e2e8f0' },
 							grid: { color: '#e2e8f0' },
-							pointLabels: {
-								color: '#1e293b',
-								font: { size: 12, weight: 'bold' }
-							},
-							ticks: {
-								backdropColor: 'transparent',
-								color: '#64748b',
-								stepSize: 10
-							}
+							pointLabels: { color: '#1e293b', font: { size: 12, weight: 'bold' } },
+							ticks: { backdropColor: 'transparent', color: '#64748b', stepSize: 10 }
 						}
 					}
 				: undefined
-			: {
-					x: {
-						stacked: Boolean(cfg.stacked),
-						grid: { display: false },
-						ticks: { color: '#475569', font: { size: 12, weight: 'bold' } }
-					},
-					y: {
-						type: 'linear',
-						position: 'left',
-						stacked: Boolean(cfg.stacked),
-						min: cfg.yMin,
-						max: cfg.yMax,
-						title: cfg.yLabel
-							? { display: true, text: cfg.yLabel, color: '#475569', font: { size: 11, weight: 'bold' } }
-							: undefined,
-						grid: { color: '#f1f5f9' },
-						ticks: {
-							color: '#64748b',
-							callback: (v: any) => `${Number(v).toLocaleString('ko-KR')}${cfg.yUnit || ''}`
+			: isHorizontal
+				? {
+						x: {
+							stacked: Boolean(cfg.stacked),
+							min: cfg.yMin,
+							max: cfg.yMax,
+							title: cfg.yLabel
+								? { display: true, text: cfg.yLabel, color: '#475569', font: { size: 11, weight: 'bold' } }
+								: undefined,
+							grid: { color: '#f1f5f9' },
+							ticks: {
+								color: '#64748b',
+								callback: (v: any) => `${Number(v).toLocaleString('ko-KR')}${cfg.yUnit || ''}`
+							}
+						},
+						y: {
+							stacked: Boolean(cfg.stacked),
+							grid: { display: false },
+							ticks: { color: '#334155', font: { size: 12, weight: 'bold' } }
 						}
-					},
-					...(hasY1
-						? {
-								y1: {
-									type: 'linear',
-									position: 'right',
-									min: cfg.y1Min,
-									max: cfg.y1Max,
-									title: cfg.y1Label
-										? { display: true, text: cfg.y1Label, color: '#059669', font: { size: 11, weight: 'bold' } }
-										: undefined,
-									grid: { drawOnChartArea: false },
-									ticks: {
-										color: '#059669',
-										callback: (v: any) => `${Number(v).toLocaleString('ko-KR')}${cfg.y1Unit || ''}`
+					}
+				: {
+						x: {
+							stacked: Boolean(cfg.stacked),
+							grid: { display: false },
+							ticks: { color: '#475569', font: { size: 12, weight: 'bold' } }
+						},
+						y: {
+							type: 'linear',
+							position: 'left',
+							stacked: Boolean(cfg.stacked),
+							min: cfg.yMin,
+							max: cfg.yMax,
+							title: cfg.yLabel
+								? { display: true, text: cfg.yLabel, color: '#475569', font: { size: 11, weight: 'bold' } }
+								: undefined,
+							grid: { color: '#f1f5f9' },
+							ticks: {
+								color: '#64748b',
+								callback: (v: any) => `${Number(v).toLocaleString('ko-KR')}${cfg.yUnit || ''}`
+							}
+						},
+						...(hasY1
+							? {
+									y1: {
+										type: 'linear',
+										position: 'right',
+										min: cfg.y1Min,
+										max: cfg.y1Max,
+										title: cfg.y1Label
+											? { display: true, text: cfg.y1Label, color: '#059669', font: { size: 11, weight: 'bold' } }
+											: undefined,
+										grid: { drawOnChartArea: false },
+										ticks: {
+											color: '#059669',
+											callback: (v: any) => `${Number(v).toLocaleString('ko-KR')}${cfg.y1Unit || ''}`
+										}
 									}
 								}
-							}
-						: {})
-				};
+							: {})
+					};
+
+		const pluginsList: Plugin[] = [
+			createTargetBandPlugin(cfg.targetBand, isHorizontal),
+			createReferenceLinePlugin(cfg.referenceLine, isHorizontal),
+			createDataLabelsPlugin(Boolean(cfg.showDataLabels && chartType !== 'radar' && chartType !== 'polarArea'), datasets, chartType, isHorizontal)
+		];
+		if (chartType === 'doughnut' && cfg.centerText) {
+			pluginsList.push(createDoughnutCenterPlugin(cfg.centerText, cfg.centerSubtext));
+		}
 
 		return {
 			type: chartType,
@@ -426,6 +425,8 @@
 			options: {
 				responsive: true,
 				maintainAspectRatio: false,
+				...(isHorizontal ? { indexAxis: 'y' as const } : {}),
+				...(chartType === 'doughnut' && cfg.cutout ? { cutout: cfg.cutout } : {}),
 				interaction: {
 					mode: isRadial ? 'nearest' : 'index',
 					intersect: false
@@ -433,11 +434,11 @@
 				plugins: {
 					legend: {
 						display: cfg.showLegend !== false,
-						position: 'top',
+						position: cfg.legendPosition || 'top',
 						labels: {
 							usePointStyle: true,
 							boxWidth: 8,
-							padding: 16,
+							padding: 14,
 							color: '#334155',
 							font: { size: 12, weight: 'bold' }
 						}
@@ -455,7 +456,9 @@
 									dsCfg?.unit ||
 									(dsCfg?.yAxisID === 'y1' ? cfg.y1Unit : cfg.yUnit) ||
 									'';
-								const val = ctxItem.parsed?.y ?? ctxItem.parsed?.r ?? ctxItem.parsed;
+								const val = isHorizontal
+									? ctxItem.parsed?.x
+									: (ctxItem.parsed?.y ?? ctxItem.parsed?.r ?? ctxItem.parsed);
 								return ` ${ctxItem.dataset.label}: ${Number(val).toLocaleString('ko-KR')}${unit}`;
 							}
 						}
@@ -463,20 +466,45 @@
 				},
 				scales
 			},
-			plugins: [
-				createReferenceLinePlugin(cfg.referenceLine),
-				createDataLabelsPlugin(Boolean(cfg.showDataLabels && !isRadial), datasets)
-			]
+			plugins: pluginsList
 		};
 	}
 
 	function downloadPng() {
-		if (!chartInstance) return;
-		const url = chartInstance.toBase64Image('image/png', 1);
+		if (!chartInstance || !canvasEl) return;
+		// 투명 배경 깨짐 방지를 위해 흰 배경 캔버스에 합성 후 PNG 저장
+		const out = document.createElement('canvas');
+		out.width = canvasEl.width;
+		out.height = canvasEl.height;
+		const ctx = out.getContext('2d');
+		if (ctx) {
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(0, 0, out.width, out.height);
+			ctx.drawImage(canvasEl, 0, 0);
+		}
+		const url = out.toDataURL('image/png', 1);
 		const a = document.createElement('a');
 		a.href = url;
 		a.download = `${(resolvedTitle || 'advanced-chart').replace(/[^\w가-힣-]+/g, '_')}.png`;
 		a.click();
+	}
+
+	function downloadCsv() {
+		const labels = resolvedConfig.labels || [];
+		const dsList = resolvedConfig.datasets || [];
+		const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+		const header = ['항목', ...dsList.map((d) => `${d.label}${d.unit ? `(${d.unit})` : ''}`)].map(esc).join(',');
+		const rows = labels.map((lbl, idx) =>
+			[lbl, ...dsList.map((d) => (typeof d.data?.[idx] === 'number' ? d.data[idx] : ''))].map(esc).join(',')
+		);
+		const csv = '\uFEFF' + [header, ...rows].join('\n');
+		const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = `${(resolvedTitle || 'chart-data').replace(/[^\w가-힣-]+/g, '_')}.csv`;
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	}
 
 	$effect(() => {
@@ -511,9 +539,7 @@
 		<div>
 			<div class="flex flex-wrap items-center gap-2">
 				<h4 class="text-sm font-black text-slate-900 sm:text-base">{resolvedTitle}</h4>
-				<span
-					class="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-black text-indigo-700"
-				>
+				<span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-black text-indigo-700">
 					Chart.js Pro
 				</span>
 			</div>
@@ -522,7 +548,7 @@
 			{/if}
 		</div>
 
-		<div class="flex items-center gap-1.5">
+		<div class="flex flex-wrap items-center gap-1.5">
 			<button
 				type="button"
 				onclick={() => (showTable = !showTable)}
@@ -530,6 +556,15 @@
 			>
 				<Icon icon={showTable ? 'ph:chart-line-up-bold' : 'ph:table-bold'} class="h-3.5 w-3.5" />
 				<span>{showTable ? '차트 보기' : '데이터 표'}</span>
+			</button>
+			<button
+				type="button"
+				onclick={downloadCsv}
+				class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 transition hover:border-emerald-300 hover:text-emerald-600"
+				title="엑셀 호환 CSV 다운로드"
+			>
+				<Icon icon="ph:file-csv-bold" class="h-3.5 w-3.5" />
+				<span>CSV</span>
 			</button>
 			{#if !showTable}
 				<button
@@ -551,16 +586,16 @@
 				<thead class="bg-slate-50 font-black text-slate-700">
 					<tr>
 						<th class="px-3 py-2">항목</th>
-						{#each resolvedConfig.datasets || [] as ds}
+						{#each resolvedConfig.datasets || [] as ds, idx (ds.label + '-' + idx)}
 							<th class="px-3 py-2 text-right">{ds.label}</th>
 						{/each}
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-slate-100">
-					{#each resolvedConfig.labels || [] as lbl, rowIdx}
+					{#each resolvedConfig.labels || [] as lbl, rowIdx (lbl + '-' + rowIdx)}
 						<tr class="hover:bg-slate-50/70">
 							<td class="px-3 py-2 font-bold text-slate-800">{lbl}</td>
-							{#each resolvedConfig.datasets || [] as ds}
+							{#each resolvedConfig.datasets || [] as ds, dsIdx (ds.label + '-' + dsIdx)}
 								<td class="px-3 py-2 text-right tabular-nums text-slate-700">
 									{typeof ds.data?.[rowIdx] === 'number'
 										? `${ds.data[rowIdx].toLocaleString('ko-KR')}${ds.unit || ''}`

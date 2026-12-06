@@ -1,5 +1,15 @@
 <script lang="ts">
 	import { loadWidgetRuntimePolicies, type WidgetRuntimePolicy } from '$lib/widgets/registry';
+	import { ADVANCED_CHART_PRESETS } from '$lib/config/chartPresets';
+	import ChartBuilderForm from '$lib/components/tiptap/ChartBuilderForm.svelte';
+	import WidgetItemsBuilderForm from '$lib/components/tiptap/WidgetItemsBuilderForm.svelte';
+	import {
+		ENGINES_WITHOUT_TITLE,
+		EXCLUDED_NON_DATA_WIDGETS,
+		JSON_ITEMS_ENGINES,
+		WIDGET_CATEGORY_LABELS,
+		WIDGET_FORM_SCHEMAS
+	} from '$lib/config/widgets';
 	import { portal } from '$lib/actions/portal';
 	import Icon from '@iconify/svelte';
 
@@ -24,14 +34,6 @@
 
 	type CatalogEntry = WidgetRuntimePolicy & { widget_id: string };
 
-	const EXCLUDED_NON_DATA_WIDGETS = new Set(['chart', 'slider', 'pdf-embed', 'video-embed', 'html-embed']);
-	const CATEGORY_LABELS: Record<string, string> = {
-		all: '전체',
-		live: '실시간',
-		data: '데이터·차트',
-		layout: '레이아웃'
-	};
-
 	let loading = $state(false);
 	let catalog = $state<CatalogEntry[]>([]);
 	let selectedCategory = $state('all');
@@ -48,6 +50,7 @@
 		catalog.find((c) => c.widget_id === selectedWidgetId) || catalog[0] || null
 	);
 	const activeEngine = $derived(selectedEntry?.engine_id || selectedWidgetId);
+	const activeFieldSpecs = $derived(WIDGET_FORM_SCHEMAS[activeEngine] || []);
 
 	const filteredCatalog = $derived.by(() => {
 		const q = searchQuery.trim().toLowerCase();
@@ -62,18 +65,30 @@
 		});
 	});
 
+	function applyChartPresetJson(presetKey: string, syncMeta = false) {
+		const preset = ADVANCED_CHART_PRESETS[presetKey] || ADVANCED_CHART_PRESETS['dual-axis-ops'];
+		if (!preset) return;
+		jsonConfigText = JSON.stringify(preset.config, null, 2);
+		jsonError = '';
+		if (syncMeta) {
+			formFields = {
+				...formFields,
+				title: preset.title,
+				subtitle: preset.subtitle
+			};
+		}
+	}
+
 	function seedFormFromEntry(entry: CatalogEntry | null, overrideAttrs?: Record<string, string> | null) {
 		jsonError = '';
 		const dp = entry?.default_props || {};
 		const merged: Record<string, string> = {};
 
-		// 기본 default_props를 문자열 폼으로 변환
 		for (const [k, v] of Object.entries(dp)) {
 			if (k === 'items' || k === 'config') continue;
 			if (v !== undefined && v !== null) {
-				// camelCase -> kebab-case (buttonText -> button-text, doneText -> done-text, maxDepth -> max-depth, hideWhenEmpty -> hide-when-empty)
 				const kebab = k.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-				merged[kebab] = String(v);
+				merged[kebab] = Array.isArray(v) ? v.join(', ') : String(v);
 			}
 		}
 
@@ -98,6 +113,7 @@
 			jsonItemsText = '';
 		}
 
+		const engineId = entry?.engine_id || entry?.widget_id || '';
 		if (overrideAttrs?.config) {
 			try {
 				jsonConfigText = JSON.stringify(JSON.parse(overrideAttrs.config), null, 2);
@@ -106,6 +122,10 @@
 			}
 		} else if (dp.config && typeof dp.config === 'object') {
 			jsonConfigText = JSON.stringify(dp.config, null, 2);
+		} else if (engineId === 'chart-advanced') {
+			const presetKey = merged['preset'] || 'dual-axis-ops';
+			const preset = ADVANCED_CHART_PRESETS[presetKey] || ADVANCED_CHART_PRESETS['dual-axis-ops'];
+			jsonConfigText = preset ? JSON.stringify(preset.config, null, 2) : '';
 		} else {
 			jsonConfigText = '';
 		}
@@ -158,11 +178,7 @@
 			}
 		}
 
-		// items JSON 검증
-		if (
-			['kpi-grid', 'tabs', 'timeline', 'checklist', 'faq', 'link-grid'].includes(activeEngine) &&
-			jsonItemsText.trim()
-		) {
+		if (JSON_ITEMS_ENGINES.has(activeEngine) && jsonItemsText.trim()) {
 			try {
 				const parsed = JSON.parse(jsonItemsText);
 				if (!Array.isArray(parsed)) {
@@ -176,7 +192,6 @@
 			}
 		}
 
-		// chart-advanced 커스텀 config JSON 검증
 		if (activeEngine === 'chart-advanced' && jsonConfigText.trim()) {
 			try {
 				const parsed = JSON.parse(jsonConfigText);
@@ -234,12 +249,12 @@
 				</button>
 			</div>
 
-			<!-- 본문 (좌: 위젯 선택 / 우: 데이터 폼) -->
+			<!-- 본문 (좌: 위젯 선택 / 우: 스키마 기반 동적 폼) -->
 			<div class="grid flex-1 grid-cols-1 overflow-y-auto md:grid-cols-12">
 				<!-- 좌측: 위젯 목록 -->
 				<div class="border-b border-slate-100 bg-slate-50/70 p-4 md:col-span-5 md:border-b-0 md:border-r">
 					<div class="mb-2.5 flex flex-wrap gap-1">
-						{#each Object.entries(CATEGORY_LABELS) as [catKey, catLabel]}
+						{#each Object.entries(WIDGET_CATEGORY_LABELS) as [catKey, catLabel] (catKey)}
 							<button
 								type="button"
 								onclick={() => (selectedCategory = catKey)}
@@ -324,7 +339,7 @@
 
 						<div class="space-y-3 text-xs">
 							<!-- 공통: 제목 -->
-							{#if !['alert-banner', 'bookmark', 'subscribe', 'share', 'report'].includes(activeEngine)}
+							{#if !ENGINES_WITHOUT_TITLE.has(activeEngine)}
 								<div>
 									<label class="mb-1 block font-black text-slate-700" for="wi-title">
 										제목 (data-title)
@@ -345,241 +360,90 @@
 								</div>
 							{/if}
 
-							<!-- 엔진별 전용 입력 필드 -->
-							{#if activeEngine === 'board-recent'}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-slug">게시판 슬러그</label>
-										<input id="wi-slug" type="text" bind:value={formFields['slug']} placeholder="notice 또는 free" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-limit">표시 건수 (1~20)</label>
-										<input id="wi-limit" type="number" min="1" max="20" bind:value={formFields['limit']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
+							<!-- 스키마 기반 엔진별 동적 입력 필드 -->
+							{#if activeFieldSpecs.length > 0}
+								<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+									{#each activeFieldSpecs as field (field.key)}
+										<div class={field.fullWidth ? 'sm:col-span-2' : ''}>
+											<label class="mb-1 block font-black text-slate-700" for="wi-f-{field.key}">
+												{field.label}
+											</label>
+											{#if field.type === 'select'}
+												<select
+													id="wi-f-{field.key}"
+													bind:value={formFields[field.key]}
+													onchange={(e) => {
+														if (activeEngine === 'chart-advanced' && field.key === 'preset') {
+															applyChartPresetJson((e.currentTarget as HTMLSelectElement).value, true);
+														}
+													}}
+													class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+												>
+													{#each field.options || [] as opt (opt.value)}
+														<option value={opt.value}>{opt.label}</option>
+													{/each}
+												</select>
+											{:else if field.type === 'number'}
+												<input
+													id="wi-f-{field.key}"
+													type="number"
+													min={field.min}
+													max={field.max}
+													bind:value={formFields[field.key]}
+													placeholder={field.placeholder || ''}
+													class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+												/>
+											{:else}
+												<input
+													id="wi-f-{field.key}"
+													type="text"
+													bind:value={formFields[field.key]}
+													placeholder={field.placeholder || ''}
+													class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs {field.mono ? 'font-mono' : ''}"
+												/>
+											{/if}
+										</div>
+									{/each}
 								</div>
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-layout">레이아웃</label>
-										<select id="wi-layout" bind:value={formFields['layout']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-											<option value="list">목록형 (list)</option>
-											<option value="card">카드형 (card)</option>
-										</select>
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-cat">카테고리 필터 (선택)</label>
-										<input id="wi-cat" type="text" bind:value={formFields['category']} placeholder="비워두면 전체" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-								</div>
-							{:else if activeEngine === 'schedule-upcoming'}
-								<div class="grid grid-cols-3 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-slimit">표시 건수</label>
-										<input id="wi-slimit" type="number" min="1" max="20" bind:value={formFields['limit']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-sdays">조회 기간(일)</label>
-										<input id="wi-sdays" type="number" min="1" max="365" bind:value={formFields['days']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-scat">카테고리</label>
-										<input id="wi-scat" type="text" bind:value={formFields['category']} placeholder="ALL" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-								</div>
-							{:else if activeEngine === 'read-confirm' || activeEngine === 'biometric-confirm'}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-key">고유 확인 키 (data-key)</label>
-										<input id="wi-key" type="text" bind:value={formFields['key']} placeholder="예: safety-2026-01" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-btn">버튼 문구</label>
-										<input id="wi-btn" type="text" bind:value={formFields['button-text']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-								</div>
-								<div>
-									<label class="mb-1 block font-black text-slate-700" for="wi-desc">안내 설명</label>
-									<input id="wi-desc" type="text" bind:value={formFields['description']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-								</div>
-							{:else if activeEngine === 'approval'}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-akey">고유 결재 키 (data-key)</label>
-										<input id="wi-akey" type="text" bind:value={formFields['key']} placeholder="예: doc-approval-2026" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-arank">결재 가능 최소 랭크</label>
-										<select id="wi-arank" bind:value={formFields['approve-rank']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-											<option value="1">Lv.1 이상 (전체 회원)</option>
-											<option value="4">Lv.4 이상 (중간 관리자 · 권장)</option>
-											<option value="8">Lv.8 이상 (운영 관리자)</option>
-											<option value="9">Lv.9 (최고 관리자 전용)</option>
-										</select>
-									</div>
-								</div>
-							{:else if activeEngine === 'reaction'}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-rkey">고유 반응 키 (data-key)</label>
-										<input id="wi-rkey" type="text" bind:value={formFields['key']} placeholder="비워두면 페이지 경로 자동 생성" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-rdis">싫어요 버튼 표시</label>
-										<select id="wi-rdis" bind:value={formFields['show-dislike']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-											<option value="true">표시</option>
-											<option value="false">숨김 (좋아요만)</option>
-										</select>
-									</div>
-								</div>
-							{:else if activeEngine === 'attendance'}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-atkey">고유 행사 키 (data-key)</label>
-										<input id="wi-atkey" type="text" bind:value={formFields['key']} placeholder="예: event-2026-01" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-atcap">참석 정원 (0 = 무제한)</label>
-										<input id="wi-atcap" type="number" min="0" bind:value={formFields['max-capacity']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-								</div>
-							{:else if activeEngine === 'vote'}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-vkey">고유 투표 키 (data-key)</label>
-										<input id="wi-vkey" type="text" bind:value={formFields['key']} placeholder="예: vote-2026-01" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-vmulti">복수 선택 허용</label>
-										<select id="wi-vmulti" bind:value={formFields['multiple']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-											<option value="false">단일 선택 (1인 1표)</option>
-											<option value="true">복수 선택 허용</option>
-										</select>
-									</div>
-								</div>
-								<div>
-									<label class="mb-1 block font-black text-slate-700" for="wi-vopts">투표 선택지 (쉼표 구분)</label>
-									<input id="wi-vopts" type="text" bind:value={formFields['options']} placeholder="예: 찬성, 반대, 보류" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-								</div>
-							{:else if activeEngine === 'rating'}
-								<div>
-									<label class="mb-1 block font-black text-slate-700" for="wi-rtkey">고유 평가 키 (data-key)</label>
-									<input id="wi-rtkey" type="text" bind:value={formFields['key']} placeholder="예: rating-2026-01" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
-								</div>
-							{:else if ['bookmark', 'subscribe', 'share', 'report'].includes(activeEngine)}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-ukey">고유 키 (data-key)</label>
-										<input id="wi-ukey" type="text" bind:value={formFields['key']} placeholder="비워두면 페이지 경로 자동 생성" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-ulbl">버튼 문구 (data-label)</label>
-										<input id="wi-ulbl" type="text" bind:value={formFields['label']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-								</div>
-							{:else if activeEngine === 'countdown'}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-target">목표 일시 (ISO)</label>
-										<input id="wi-target" type="text" bind:value={formFields['target']} placeholder="2026-12-31T18:00:00+09:00" class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-tone">색상 톤</label>
-										<select id="wi-tone" bind:value={formFields['tone']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-											<option value="blue">블루 (blue)</option>
-											<option value="emerald">에메랄드 (emerald)</option>
-											<option value="amber">앰버 (amber)</option>
-											<option value="rose">로즈 (rose)</option>
-										</select>
-									</div>
-								</div>
-								<div>
-									<label class="mb-1 block font-black text-slate-700" for="wi-done">마감 완료 문구</label>
-									<input id="wi-done" type="text" bind:value={formFields['done-text']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-								</div>
-							{:else if activeEngine === 'alert-banner'}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-alimit">최대 노출 건수</label>
-										<input id="wi-alimit" type="number" min="1" max="10" bind:value={formFields['limit']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-ahide">공지 없을 때</label>
-										<select id="wi-ahide" bind:value={formFields['hide-when-empty']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-											<option value="true">자동 숨김</option>
-											<option value="false">안내 문구 표시</option>
-										</select>
-									</div>
-								</div>
-							{:else if activeEngine === 'page-toc'}
-								<div>
-									<label class="mb-1 block font-black text-slate-700" for="wi-depth">탐색 헤딩 깊이</label>
-									<select id="wi-depth" bind:value={formFields['max-depth']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-										<option value="2">H2만 표시</option>
-										<option value="3">H2 + H3 표시 (권장)</option>
-										<option value="4">H2 + H3 + H4 표시</option>
-									</select>
-								</div>
-							{:else if activeEngine === 'chart-advanced'}
-								<div class="grid grid-cols-2 gap-2.5">
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-cpreset">기본 예제 프리셋</label>
-										<select id="wi-cpreset" bind:value={formFields['preset']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-											<option value="basic-bar">기본 막대 차트 (basic-bar)</option>
-											<option value="basic-doughnut">기본 도넛/비율 차트 (basic-doughnut)</option>
-											<option value="dual-axis-ops">이중 Y축 복합 차트 (dual-axis-ops)</option>
-											<option value="radar-quality">다차원 비교 레이더 차트 (radar-quality)</option>
-										</select>
-									</div>
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-cheight">차트 높이 (px)</label>
-										<input id="wi-cheight" type="number" min="240" max="600" bind:value={formFields['height']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-									</div>
-								</div>
-								<div>
-									<label class="mb-1 block font-black text-slate-700" for="wi-csub">부제목 (data-subtitle)</label>
-									<input id="wi-csub" type="text" bind:value={formFields['subtitle']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
-								</div>
-								<div>
-									<label class="mb-1 block font-black text-slate-700" for="wi-cconfig">커스텀 차트 JSON (선택 — 비워두면 프리셋 사용)</label>
-									<textarea id="wi-cconfig" rows="5" bind:value={jsonConfigText} spellcheck="false" placeholder="비워두면 선택한 프리셋 데이터 사용" class="w-full rounded-xl border border-slate-200 bg-slate-950 p-2.5 font-mono text-[11px] text-emerald-300 outline-none"></textarea>
-								</div>
-							{:else if ['kpi-grid', 'tabs', 'timeline', 'checklist', 'faq', 'link-grid'].includes(activeEngine)}
-								{#if activeEngine === 'tabs'}
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-mode">표시 모드</label>
-										<select id="wi-mode" bind:value={formFields['mode']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-											<option value="tabs">일반 탭 (tabs)</option>
-											<option value="steps">단계별 스텝 (steps)</option>
-										</select>
-									</div>
-								{:else if activeEngine === 'checklist'}
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-ckey">저장 키 (data-key)</label>
-										<input id="wi-ckey" type="text" bind:value={formFields['key']} class="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs" />
-									</div>
-								{:else if activeEngine === 'link-grid'}
-									<div>
-										<label class="mb-1 block font-black text-slate-700" for="wi-cols">그리드 열 수</label>
-										<select id="wi-cols" bind:value={formFields['cols']} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
-											<option value="2">2열</option>
-											<option value="3">3열 (권장)</option>
-											<option value="4">4열</option>
-										</select>
-									</div>
-								{/if}
-								<div>
-									<label class="mb-1 block font-black text-slate-700" for="wi-items">항목 데이터 (JSON 배열)</label>
-									<textarea id="wi-items" rows="7" bind:value={jsonItemsText} spellcheck="false" class="w-full rounded-xl border border-slate-200 bg-slate-950 p-2.5 font-mono text-[11px] text-emerald-300 outline-none"></textarea>
-								</div>
-							{:else if activeEngine === 'html-template'}
-								{#each Object.keys(formFields).filter((k) => k !== 'title' && k !== 'min-rank') as fk}
+							{/if}
+
+							<!-- 항목 비주얼 빌더 (kpi-grid, tabs, timeline, checklist, faq, link-grid: 쉬운 입력 폼 ↔ JSON 직접 편집) -->
+							{#if JSON_ITEMS_ENGINES.has(activeEngine)}
+								<WidgetItemsBuilderForm engineId={activeEngine} bind:value={jsonItemsText} />
+							{/if}
+
+							<!-- 고급 차트 비주얼 빌더 (기본 막대/도넛 ~ 이중 Y축·복합·레이더·기준선까지 폼 입력) -->
+							{#if activeEngine === 'chart-advanced'}
+								<ChartBuilderForm
+									bind:value={jsonConfigText}
+									preset={formFields['preset'] || 'dual-axis-ops'}
+									onSelectPreset={(presetKey) => {
+										const p = ADVANCED_CHART_PRESETS[presetKey];
+										formFields = {
+											...formFields,
+											preset: presetKey,
+											...(p ? { title: p.title, subtitle: p.subtitle } : {})
+										};
+									}}
+								/>
+							{/if}
+
+							<!-- HTML 템플릿 커스텀 변수 -->
+							{#if activeEngine === 'html-template'}
+								{#each Object.keys(formFields).filter((k) => k !== 'title' && k !== 'min-rank') as fk (fk)}
 									<div>
 										<label class="mb-1 block font-black text-slate-700" for="wi-custom-{fk}">변수: {fk}</label>
-										<input id="wi-custom-{fk}" type="text" bind:value={formFields[fk]} class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+										<input
+											id="wi-custom-{fk}"
+											type="text"
+											bind:value={formFields[fk]}
+											class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+										/>
 									</div>
 								{/each}
 							{/if}
 
-							<!-- 개별 위젯 인스턴스 열람 레벨 제한 (페이지 레벨 vs 위젯 레벨) -->
+							<!-- 개별 위젯 인스턴스 열람 레벨 제한 -->
 							<div class="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3">
 								<label class="mb-1 flex items-center gap-1.5 font-black text-amber-900" for="wi-min-rank">
 									<Icon icon="ph:lock-key-bold" class="h-3.5 w-3.5" />

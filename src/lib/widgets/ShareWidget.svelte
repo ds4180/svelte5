@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
-	import { fastApi } from '$lib/api';
+	import {
+		derivePageWidgetKey,
+		getPageWidgetEntry,
+		upsertPageWidgetEntry
+	} from '$lib/api/pageWidget';
 	import { toast } from '$lib/runes/toast.svelte';
 
 	let { key = '', label = '페이지 공유하기', user = null }: { key?: string; label?: string; user?: any } = $props();
@@ -9,20 +13,11 @@
 	let busy = $state(false);
 	let summary = $state<any>({ total_shares: 0 });
 
-	function deriveKey() {
-		if (key && key.trim()) return key.trim();
-		if (typeof window !== 'undefined') {
-			const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '_');
-			if (slug) return `share_${slug}`;
-		}
-		return 'page-share-default';
-	}
-
 	async function load() {
 		try {
-			summary = await fastApi('GET', `/api/v1/page/widget-entry/share/${encodeURIComponent(resolvedKey)}`, {}, { offline: false });
-		} catch {
-			// ignore
+			summary = await getPageWidgetEntry('share', resolvedKey);
+		} catch (e) {
+			console.error('[ShareWidget] 로드 실패:', e);
 		}
 	}
 
@@ -40,7 +35,7 @@
 				toast.success('페이지 링크가 클립보드에 복사되었습니다.');
 			}
 			if (user) {
-				summary = await fastApi('POST', `/api/v1/page/widget-entry/share/${encodeURIComponent(resolvedKey)}`, { value_str: channel, title: label }, { offline: false });
+				summary = await upsertPageWidgetEntry('share', resolvedKey, { value_str: channel, title: label });
 			}
 		} catch (err: any) {
 			if (err?.name !== 'AbortError') {
@@ -57,7 +52,7 @@
 	}
 
 	onMount(() => {
-		resolvedKey = deriveKey();
+		resolvedKey = derivePageWidgetKey(key, 'share');
 		load();
 	});
 </script>
