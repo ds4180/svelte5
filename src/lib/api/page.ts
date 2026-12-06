@@ -76,3 +76,37 @@ export const adminUpdatePage = <T = PageItem>(pageData: PageUpsertPayload) =>
  */
 export const adminDeletePage = <T = { success?: boolean; message?: string }>(pageId: number | string) =>
 	fastApi<T>('DELETE', `/api/v1/page/admin/delete/${pageId}`);
+
+export interface PageRevisionItem {
+	id: number;
+	reason: string;
+	title: string;
+	status: string;
+	editor_name: string;
+	content_length: number;
+	content_preview: string;
+	content: string;
+	created_at: string | null;
+}
+
+/**
+ * 7. [Admin] 페이지 수정 이력(버전 스냅샷) 목록 조회
+ */
+export const adminGetPageRevisions = (pageId: number | string, limit = 20) =>
+	fastApi<{ page_id: number; slug: string; revisions: PageRevisionItem[] }>(
+		'GET',
+		`/api/v1/page/admin/${pageId}/revisions`,
+		{ limit }
+	);
+
+/**
+ * 8. [Admin] 특정 리비전으로 페이지 1클릭 롤백
+ */
+export const adminRestorePageRevision = <T = PageItem>(pageId: number | string, revId: number | string) =>
+	fastApi<T>('POST', `/api/v1/page/admin/${pageId}/revisions/${revId}/restore`, {}, { offline: false });
+
+/**
+ * 9. [Admin] 기존 페이지 DRAFT 복제
+ */
+export const adminDuplicatePage = <T = PageItem>(pageId: number | string) =>
+	fastApi<T>('POST', `/api/v1/page/admin/${pageId}/duplicate`, {}, { offline: false });

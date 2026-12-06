@@ -15,6 +15,7 @@
 	import ServiceBundleRenderer from '$lib/components/ServiceBundleRenderer.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
+	import { clearTiptapDraft } from '$lib/utils/tiptapDraft';
 	import SafeHtml from '$lib/components/SafeHtml.svelte';
 	import ServiceLockNotice from '$lib/components/ServiceLockNotice.svelte';
 	import SearchFilterBar from '$lib/components/SearchFilterBar.svelte';
@@ -400,6 +401,7 @@
 				sort = 'latest';
 			}
 			resetEditForm();
+			clearTiptapDraft(`board:${boardSlug}:${mode === 'edit' && postId ? postId : 'new'}`);
 			isLoading = false;
 			const targetUrl = result.savedId
 				? `/v1/app/board/${boardSlug}/${result.savedId}`
@@ -410,6 +412,72 @@
 			toast.error('저장 실패: ' + formatApiError(e));
 		} finally {
 			isLoading = false;
+		}
+	}
+
+	// --- [관리자 일괄 작업 상태] ---
+	let bulkMode = $state(false);
+	/** @type {number[]} */
+	let selectedPostIds = $state([]);
+	let bulkBusy = $state(false);
+	let moveTargetSlug = $state('');
+	/** @type {Array<{ id: number; slug: string; name: string }>} */
+	let availableBoards = $state([]);
+
+	async function toggleBulkMode() {
+		bulkMode = !bulkMode;
+		selectedPostIds = [];
+		if (bulkMode && availableBoards.length === 0) {
+			try {
+				availableBoards = await api.getSimpleBoardList();
+			} catch {
+				// ignore
+			}
+		}
+	}
+
+	/** @param {number} id */
+	function toggleSelectPost(id) {
+		if (selectedPostIds.includes(id)) {
+			selectedPostIds = selectedPostIds.filter((pid) => pid !== id);
+		} else {
+			selectedPostIds = [...selectedPostIds, id];
+		}
+	}
+
+	function toggleSelectAllPosts() {
+		const pageIds = posts.map((/** @type {any} */ p) => Number(p.id));
+		if (pageIds.length > 0 && pageIds.every((/** @type {number} */ id) => selectedPostIds.includes(id))) {
+			selectedPostIds = [];
+		} else {
+			selectedPostIds = pageIds;
+		}
+	}
+
+	/** @param {'delete' | 'pin' | 'unpin' | 'move'} action */
+	async function executeBulkAction(action) {
+		if (selectedPostIds.length === 0 || bulkBusy) return;
+		if (action === 'move' && !moveTargetSlug) {
+			toast.warning('이동할 대상 게시판을 선택해 주세요.');
+			return;
+		}
+		const labelMap = { delete: '삭제', pin: '공지 고정', unpin: '공지 해제', move: '게시판 이동' };
+		if (!confirm(`선택한 ${selectedPostIds.length}개 게시글을 일괄 [${labelMap[action]}] 하시겠습니까?`)) return;
+
+		bulkBusy = true;
+		try {
+			const res = await api.bulkOperatePosts(boardSlug, {
+				action,
+				post_ids: selectedPostIds,
+				target_board_slug: action === 'move' ? moveTargetSlug : undefined
+			});
+			toast.success(`${res?.affected ?? selectedPostIds.length}건 일괄 ${labelMap[action]} 완료!`);
+			selectedPostIds = [];
+			await loadData(true);
+		} catch (e) {
+			toast.error('일괄 작업 실패: ' + formatApiError(e));
+		} finally {
+			bulkBusy = false;
 		}
 	}
 
@@ -530,7 +598,30 @@
 								<Icon icon="ph:pencil-line-bold" class="h-4 w-4" />
 								<span>글쓰기</span>
 							</a>
-						{:else if mode !== 'list'}
+						{/if}
+						{#if mode === 'list'}
+							<a
+								href={api.getBoardExportCsvUrl(boardSlug, { keyword, category: selectedCategory })}
+								download
+								class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 border-emerald-200 bg-emerald-50 px-3.5 text-xs font-black text-emerald-700 transition hover:bg-emerald-100"
+								title="현재 목록을 엑셀(CSV)로 내보내기"
+							>
+								<Icon icon="ph:file-csv-bold" class="h-4 w-4" />
+								<span class="hidden sm:inline">CSV</span>
+							</a>
+							{#if isBoardAdmin}
+								<button
+									type="button"
+									onclick={toggleBulkMode}
+									class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 px-3.5 text-xs font-black transition {bulkMode
+										? 'border-slate-900 bg-slate-900 text-white'
+										: 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}"
+								>
+									<Icon icon="ph:check-square-offset-bold" class="h-4 w-4" />
+									<span>{bulkMode ? '일괄 관리 닫기' : '일괄 관리'}</span>
+								</button>
+							{/if}
+						{:else}
 							<a
 								href="/v1/app/board/{boardSlug}"
 								class="inline-flex h-10 items-center justify-center rounded-xl border-2 border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
@@ -574,6 +665,80 @@
 						</div>
 
 						<SearchFilterBar bind:keyword bind:sort bind:pageSize {total} onSearch={handleSearch} />
+
+						{#if bulkMode && isBoardAdmin && posts.length > 0}
+							<div class="rounded-2xl border-2 border-slate-900 bg-slate-50 p-4 shadow-sm space-y-3">
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<div class="flex items-center gap-2">
+										<button
+											type="button"
+											onclick={toggleSelectAllPosts}
+											class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-black text-slate-700 hover:bg-slate-100"
+										>
+											{selectedPostIds.length === posts.length ? '전체 해제' : '현재 페이지 전체 선택'}
+										</button>
+										<span class="text-xs font-black text-blue-700">{selectedPostIds.length}개 선택됨</span>
+									</div>
+									<div class="flex flex-wrap items-center gap-1.5">
+										<button
+											type="button"
+											disabled={bulkBusy || selectedPostIds.length === 0}
+											onclick={() => executeBulkAction('pin')}
+											class="rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-black text-white hover:bg-amber-600 disabled:opacity-40"
+										>
+											공지 고정
+										</button>
+										<button
+											type="button"
+											disabled={bulkBusy || selectedPostIds.length === 0}
+											onclick={() => executeBulkAction('unpin')}
+											class="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-40"
+										>
+											고정 해제
+										</button>
+										<select
+											bind:value={moveTargetSlug}
+											class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-bold text-slate-700"
+										>
+											<option value="">이동 대상 게시판...</option>
+											{#each availableBoards.filter((b) => b.slug !== boardSlug) as b (b.slug)}
+												<option value={b.slug}>{b.name} ({b.slug})</option>
+											{/each}
+										</select>
+										<button
+											type="button"
+											disabled={bulkBusy || selectedPostIds.length === 0 || !moveTargetSlug}
+											onclick={() => executeBulkAction('move')}
+											class="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-40"
+										>
+											이동
+										</button>
+										<button
+											type="button"
+											disabled={bulkBusy || selectedPostIds.length === 0}
+											onclick={() => executeBulkAction('delete')}
+											class="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-40"
+										>
+											선택 삭제
+										</button>
+									</div>
+								</div>
+								<div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+									{#each posts as p (p.id)}
+										<label class="flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs transition {selectedPostIds.includes(Number(p.id)) ? 'border-blue-500 bg-blue-50 font-black text-blue-900' : 'border-slate-200 bg-white text-slate-700'}">
+											<input
+												type="checkbox"
+												checked={selectedPostIds.includes(Number(p.id))}
+												onchange={() => toggleSelectPost(Number(p.id))}
+												class="h-4 w-4 rounded"
+											/>
+											<span class="font-mono text-[10px] text-slate-400">#{p.id}</span>
+											<span class="truncate">{p.title}</span>
+										</label>
+									{/each}
+								</div>
+							</div>
+						{/if}
 
 						{#if posts.length === 0 && !isLoading}
 							<div
@@ -774,6 +939,38 @@
 										<Icon icon="ph:list-bold" class="h-4 w-4" /> 목록으로
 									</a>
 								</footer>
+
+								<!-- ⬅️➡️ 이전글 / 다음글 네비게이션 -->
+								{#if post.prev_post || post.next_post}
+									<nav class="mt-6 grid grid-cols-1 gap-2.5 border-t border-slate-100 pt-5 sm:grid-cols-2" aria-label="이전글 및 다음글">
+										{#if post.prev_post}
+											<a
+												href="/v1/app/board/{boardSlug}/{post.prev_post.id}"
+												class="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 transition hover:border-blue-300 hover:bg-blue-50/50"
+											>
+												<Icon icon="ph:arrow-left-bold" class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-blue-600" />
+												<div class="min-w-0">
+													<div class="text-[10px] font-black text-slate-400">이전글</div>
+													<div class="truncate text-xs font-black text-slate-800 group-hover:text-blue-700">{post.prev_post.title}</div>
+												</div>
+											</a>
+										{:else}
+											<div class="hidden sm:block"></div>
+										{/if}
+										{#if post.next_post}
+											<a
+												href="/v1/app/board/{boardSlug}/{post.next_post.id}"
+												class="group flex items-center justify-end gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-right transition hover:border-blue-300 hover:bg-blue-50/50"
+											>
+												<div class="min-w-0">
+													<div class="text-[10px] font-black text-slate-400">다음글</div>
+													<div class="truncate text-xs font-black text-slate-800 group-hover:text-blue-700">{post.next_post.title}</div>
+												</div>
+												<Icon icon="ph:arrow-right-bold" class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-blue-600" />
+											</a>
+										{/if}
+									</nav>
+								{/if}
 							</div>
 
 							<!-- 💬 Dynamic Service Bindings (블록/인라인/2분할/카드묶음 동적 레이아웃 렌더링) -->
@@ -941,6 +1138,7 @@
 											bind:content={editForm.content}
 											bind:content_json={editForm.content_json}
 											slug={boardSlug}
+											draftKey={`board:${boardSlug}:${mode === 'edit' && postId ? postId : 'new'}`}
 										/>
 									</div>
 

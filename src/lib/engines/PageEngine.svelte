@@ -1,18 +1,20 @@
-<script>
+<script lang="ts">
 	/**
-	 * PageEngine.svelte (v1.0 - 복원 버전)
+	 * PageEngine.svelte (v2.0 - TypeScript + TOC + 버전 히스토리/롤백 + 복제 + 미리보기 + 자동 임시저장)
 	 * @description 단일 페이지 컨텐츠를 렌더링하고 관리하는 엔진
 	 */
 	import { page as pageState } from '$app/state';
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { getAuthContext } from '$lib/runes/auth.svelte';
 	import { toast } from '$lib/runes/toast.svelte';
 	import { formatDate, toLocalISOString } from '$lib/utils';
 	import { formatApiError } from '$lib/utils/error';
+	import { clearTiptapDraft } from '$lib/utils/tiptapDraft';
 	import { env } from '$env/dynamic/public';
 	import { publishEditorContentAssets } from '$lib/services/mediaService';
 	import * as api from '$lib/api/page';
+	import type { PageItem, PageRevisionItem } from '$lib/api/page';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import SafeHtml from '$lib/components/SafeHtml.svelte';
 	import Icon from '@iconify/svelte';
@@ -20,26 +22,43 @@
 	const PUBLIC_SERVER_URL = env.PUBLIC_SERVER_URL || '';
 	const auth = getAuthContext();
 
-	let { data = {} } = $props();
+	let { data = {} }: { data?: { page?: PageItem | null } } = $props();
 
 	// 상태 관리
-	let page = $state(data.page || null);
-	let mode = $state('view'); // view | edit | create
+	let page = $state<PageItem | null>(data.page || null);
+	let mode = $state<'view' | 'edit' | 'create'>('view');
+	let editPreview = $state(false);
 	let isLoading = $state(false);
-	let error = $state(null);
+	let duplicating = $state(false);
+
+	// 목차(TOC) 상태
+	interface TocEntry {
+		id: string;
+		text: string;
+		level: number;
+	}
+	let articleBodyEl = $state<HTMLDivElement | null>(null);
+	let tocItems = $state<TocEntry[]>([]);
+
+	// 수정 이력(버전 롤백) 모달 상태
+	let showRevisionsModal = $state(false);
+	let loadingRevisions = $state(false);
+	let restoringRevId = $state<number | null>(null);
+	let revisions = $state<PageRevisionItem[]>([]);
+	let previewRevision = $state<PageRevisionItem | null>(null);
 
 	// 편집 폼 데이터
 	let editForm = $state({
-		id: /** @type {number | null} */ (null),
+		id: null as number | null,
 		slug: '',
 		title: '',
 		content: '',
-		content_json: /** @type {any} */ (null),
+		content_json: null as any,
 		status: 'PUBLISHED',
 		is_active: true,
 		min_rank: 0,
 		published_at: toLocalISOString(),
-		expired_at: /** @type {string | null} */ (null),
+		expired_at: null as string | null,
 		redirect_url: ''
 	});
 
@@ -53,11 +72,58 @@
 		})
 	);
 
-	// 초기화
+	const draftKey = $derived(`page:${editForm.slug || page?.slug || 'new'}`);
+
+	$effect(() => {
+		if (data?.page && data.page.id !== page?.id) {
+			page = data.page;
+			syncForm();
+		}
+	});
+
+	// 본문 렌더링 후 H1/H2/H3 목차 자동 추출 및 앵커 ID 부여
+	$effect(() => {
+		const htmlContent = page?.content;
+		if (mode !== 'view' || !htmlContent || !articleBodyEl) {
+			tocItems = [];
+			return;
+		}
+		let cancelled = false;
+		tick().then(() => {
+			setTimeout(() => {
+				if (cancelled || !articleBodyEl) return;
+				const headings = Array.from(articleBodyEl.querySelectorAll<HTMLElement>('h1, h2, h3'));
+				const extracted: TocEntry[] = [];
+				headings.forEach((h, idx) => {
+					const text = (h.textContent || '').trim();
+					if (!text) return;
+					const id = h.id || `page-toc-${idx}`;
+					h.id = id;
+					h.style.scrollMarginTop = '96px';
+					extracted.push({
+						id,
+						text,
+						level: Number(h.tagName.slice(1)) || 2
+					});
+				});
+				tocItems = extracted;
+			}, 80);
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	function scrollToHeading(id: string) {
+		const el = document.getElementById(id);
+		if (el) {
+			el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		}
+	}
+
 	onMount(() => {
 		if (page) {
 			syncForm();
-			// URL 파라미터에 edit=true가 있으면 관리자만 편집 모드로 진입
 			if (pageState.url.searchParams.get('edit') === 'true' && isAdmin) {
 				mode = 'edit';
 			}
@@ -110,9 +176,13 @@
 				page = await api.adminCreatePage(editForm);
 				toast.success('새 페이지가 생성되었습니다.');
 			}
+			clearTiptapDraft(draftKey);
 			mode = 'view';
+			editPreview = false;
 			await invalidateAll();
-			await goto(`/v1/custom/page/${page.slug}`, { replaceState: true });
+			if (page?.slug) {
+				await goto(`/v1/custom/page/${page.slug}`, { replaceState: true });
+			}
 		} catch (e) {
 			toast.error('저장 실패: ' + formatApiError(e));
 		} finally {
@@ -121,50 +191,124 @@
 	}
 
 	async function handleDelete() {
+		if (!page?.id) return;
 		if (!confirm('정말로 이 페이지를 삭제하시겠습니까?')) return;
 		try {
 			await api.adminDeletePage(page.id);
 			toast.success('삭제되었습니다.');
-			goto('/v1/admin/apps/page/instances'); // 목록으로 이동
+			goto('/v1/admin/apps/page/instances');
 		} catch (e) {
 			toast.error('삭제 실패: ' + formatApiError(e, '오류'));
+		}
+	}
+
+	async function openRevisionsModal() {
+		if (!page?.id) return;
+		showRevisionsModal = true;
+		previewRevision = null;
+		loadingRevisions = true;
+		try {
+			const res = await api.adminGetPageRevisions(page.id);
+			revisions = res.revisions || [];
+		} catch (e) {
+			toast.error('수정 이력 조회 실패: ' + formatApiError(e));
+		} finally {
+			loadingRevisions = false;
+		}
+	}
+
+	async function handleRestoreRevision(rev: PageRevisionItem) {
+		if (!page?.id || restoringRevId !== null) return;
+		if (!confirm(`이 버전(${rev.created_at ? new Date(rev.created_at).toLocaleString('ko-KR') : '#' + rev.id})으로 페이지를 롤백하시겠습니까?\n(현재 본문도 자동으로 이력에 백업됩니다.)`)) {
+			return;
+		}
+		restoringRevId = rev.id;
+		try {
+			page = await api.adminRestorePageRevision(page.id, rev.id);
+			syncForm();
+			showRevisionsModal = false;
+			previewRevision = null;
+			toast.success('선택한 버전으로 롤백되었습니다.');
+			await invalidateAll();
+		} catch (e) {
+			toast.error('롤백 실패: ' + formatApiError(e));
+		} finally {
+			restoringRevId = null;
+		}
+	}
+
+	async function handleDuplicatePage() {
+		if (!page?.id || duplicating) return;
+		if (!confirm(`'${page.title}' 페이지를 임시저장(DRAFT) 복사본으로 복제하시겠습니까?`)) return;
+		duplicating = true;
+		try {
+			const copy = await api.adminDuplicatePage(page.id);
+			toast.success(`복사본(${copy.slug})이 생성되었습니다. 편집 화면으로 이동합니다.`);
+			await goto(`/v1/custom/page/${copy.slug}?edit=true`);
+		} catch (e) {
+			toast.error('페이지 복제 실패: ' + formatApiError(e));
+		} finally {
+			duplicating = false;
 		}
 	}
 
 	function toggleEdit() {
 		if (!isAdmin) return;
 		if (mode === 'create') {
-			goto('/v1/admin/page');
+			goto('/v1/admin/apps/page/instances');
 			return;
 		}
 		if (mode === 'edit') {
 			syncForm();
+			editPreview = false;
 			mode = 'view';
 			if (pageState.url.searchParams.get('edit') === 'true' && page?.slug) {
 				goto(`/v1/custom/page/${page.slug}`, { replaceState: true });
 			}
 		} else {
+			editPreview = false;
 			mode = 'edit';
 		}
 	}
 </script>
 
-<div 
+<div
 	class="page-engine min-h-screen text-slate-900 selection:bg-blue-100 transition-colors duration-300 {mode !== 'view' ? 'bg-slate-50' : ''}"
 	style:background-color={mode === 'view' ? (page?.config?.bgColor || 'white') : undefined}
 >
 	<!-- 🛰️ Floating Control Bar (Admin Only) -->
 	{#if isAdmin}
-		<div class="fixed top-24 right-6 z-50 flex flex-col gap-2.5">
+		<div class="fixed top-24 right-6 z-50 flex flex-col gap-2.5 print:hidden">
 			<button
+				type="button"
 				onclick={toggleEdit}
 				class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-slate-400 hover:text-slate-900"
 				title={mode === 'view' ? '편집하기' : '편집 취소'}
 			>
 				<Icon icon={mode === 'view' ? 'ph:pencil-line-bold' : 'ph:x-bold'} class="h-5 w-5" />
 			</button>
+			{#if mode === 'view' && page?.id}
+				<button
+					type="button"
+					onclick={openRevisionsModal}
+					class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-indigo-400 hover:text-indigo-700"
+					title="수정 이력 · 1클릭 롤백"
+				>
+					<Icon icon="ph:clock-counter-clockwise-bold" class="h-5 w-5" />
+				</button>
+				<button
+					type="button"
+					disabled={duplicating}
+					onclick={handleDuplicatePage}
+					class="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur-sm transition hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-50"
+					title="이 페이지 복제 (DRAFT)"
+				>
+					<Icon icon="ph:copy-bold" class="h-5 w-5" />
+				</button>
+			{/if}
 			{#if mode === 'edit' || mode === 'create'}
 				<button
+					type="button"
 					onclick={handleSave}
 					disabled={isLoading}
 					title="저장하기"
@@ -185,7 +329,7 @@
 			<!-- 📄 PAGE VIEW (Body-Focused) -->
 			{#if page}
 				<article class="animate-fade-in">
-					<header class="mb-10 border-b border-slate-200 pb-6">
+					<header class="mb-8 border-b border-slate-200 pb-6">
 						{#if page.status === 'DRAFT'}
 							<span class="mb-3 inline-block rounded-lg bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">임시 저장 (DRAFT)</span>
 						{/if}
@@ -193,12 +337,35 @@
 							<h1 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
 								{page.title}
 							</h1>
-							<div class="flex items-center gap-4 text-xs font-bold text-slate-400">
+							<div class="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-400">
 								<span class="flex items-center gap-1"><Icon icon="ph:calendar-bold" /> {formatDate(page.published_at)}</span>
 								<span class="flex items-center gap-1"><Icon icon="ph:eye-bold" /> {page.view_count || 0} views</span>
 							</div>
 						</div>
 					</header>
+
+					<!-- 📑 자동 목차 (TOC: H1~H3 2개 이상일 때 자동 표시) -->
+					{#if tocItems.length >= 2}
+						<nav class="mb-8 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 print:hidden" aria-label="페이지 목차">
+							<div class="mb-2 flex items-center gap-1.5 text-xs font-black text-slate-700">
+								<Icon icon="ph:list-bullets-bold" class="text-blue-600" />
+								<span>목차 ({tocItems.length})</span>
+							</div>
+							<ul class="space-y-1">
+								{#each tocItems as item (item.id)}
+									<li style:padding-left="{(item.level - 1) * 14}px">
+										<button
+											type="button"
+											onclick={() => scrollToHeading(item.id)}
+											class="text-left text-xs font-bold text-slate-600 transition hover:text-blue-600"
+										>
+											· {item.text}
+										</button>
+									</li>
+								{/each}
+							</ul>
+						</nav>
+					{/if}
 
 					{#if page.redirect_url}
 						<div class="mb-10 rounded-2xl border-2 border-blue-200 bg-blue-50 p-6">
@@ -211,10 +378,12 @@
 						</div>
 					{/if}
 
-					<SafeHtml
-						html={page.content}
-						class="prose prose-slate max-w-none prose-headings:font-bold prose-p:leading-relaxed"
-					/>
+					<div bind:this={articleBodyEl}>
+						<SafeHtml
+							html={page.content}
+							class="prose prose-slate max-w-none prose-headings:font-bold prose-p:leading-relaxed"
+						/>
+					</div>
 				</article>
 			{:else}
 				<div class="flex h-60 flex-col items-center justify-center gap-4 text-slate-400">
@@ -239,9 +408,19 @@
 							</p>
 						</div>
 					</div>
-					<div class="flex items-center gap-2">
+					<div class="flex flex-wrap items-center gap-2">
+						<button
+							type="button"
+							onclick={() => (editPreview = !editPreview)}
+							class="inline-flex items-center gap-1.5 rounded-xl border-2 px-3.5 py-2 text-xs font-black transition {editPreview
+								? 'border-blue-600 bg-blue-600 text-white'
+								: 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}"
+						>
+							<Icon icon={editPreview ? 'ph:pencil-simple-bold' : 'ph:eye-bold'} class="h-4 w-4" />
+							<span>{editPreview ? '편집으로 돌아가기' : '미리보기'}</span>
+						</button>
 						<a
-							href="/v1/admin/page"
+							href="/v1/admin/apps/page/instances"
 							class="rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 hover:border-slate-300 hover:text-slate-900 transition"
 						>
 							관리자 목록
@@ -256,123 +435,224 @@
 					</div>
 				</div>
 
-				<div class="space-y-6">
-					<!-- 제목 & 슬러그 -->
-					<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-						<div>
-							<label for="edit-title-input" class="block text-xs font-bold text-slate-700 mb-2">
-								페이지 제목 <span class="text-rose-500">*</span>
-							</label>
-							<input
-								id="edit-title-input"
-								type="text"
-								bind:value={editForm.title}
-								class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-sm font-bold focus:border-blue-600 focus:outline-none transition"
-								placeholder="페이지 제목을 입력하세요"
-							/>
+				{#if editPreview}
+					<div class="rounded-2xl border-2 border-blue-200 bg-white p-6">
+						<div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+							<h3 class="text-2xl font-black text-slate-900">{editForm.title || '(제목 없음)'}</h3>
+							<span class="rounded-full bg-blue-100 px-3 py-1 text-[11px] font-black text-blue-700">저장 전 미리보기</span>
+						</div>
+						<SafeHtml
+							html={editForm.content}
+							class="prose prose-slate max-w-none prose-headings:font-bold prose-p:leading-relaxed"
+						/>
+					</div>
+				{:else}
+					<div class="space-y-6">
+						<!-- 제목 & 슬러그 -->
+						<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+							<div>
+								<label for="edit-title-input" class="block text-xs font-bold text-slate-700 mb-2">
+									페이지 제목 <span class="text-rose-500">*</span>
+								</label>
+								<input
+									id="edit-title-input"
+									type="text"
+									bind:value={editForm.title}
+									class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-sm font-bold focus:border-blue-600 focus:outline-none transition"
+									placeholder="페이지 제목을 입력하세요"
+								/>
+							</div>
+
+							<div>
+								<label for="edit-slug-input" class="block text-xs font-bold text-slate-700 mb-2">
+									URL 경로 (Slug) <span class="text-rose-500">*</span>
+								</label>
+								<div class="flex items-center">
+									<span class="px-3 py-3 rounded-l-2xl border-2 border-r-0 border-slate-200 bg-slate-50 text-xs font-mono font-bold text-slate-400">
+										/v1/custom/page/
+									</span>
+									<input
+										id="edit-slug-input"
+										type="text"
+										bind:value={editForm.slug}
+										class="w-full px-4 py-3 rounded-r-2xl border-2 border-slate-200 text-sm font-mono font-bold focus:border-blue-600 focus:outline-none transition"
+										placeholder="about-us"
+									/>
+								</div>
+							</div>
 						</div>
 
-						<div>
-							<label for="edit-slug-input" class="block text-xs font-bold text-slate-700 mb-2">
-								URL 경로 (Slug) <span class="text-rose-500">*</span>
-							</label>
-							<div class="flex items-center">
-								<span class="px-3 py-3 rounded-l-2xl border-2 border-r-0 border-slate-200 bg-slate-50 text-xs font-mono font-bold text-slate-400">
-									/v1/custom/page/
-								</span>
+						<!-- 상태, 게시일, 접근 권한, 리다이렉트 -->
+						<div class="grid grid-cols-1 md:grid-cols-4 gap-5">
+							<div>
+								<label for="edit-status-select" class="block text-xs font-bold text-slate-700 mb-2">게시 상태</label>
+								<select
+									id="edit-status-select"
+									bind:value={editForm.status}
+									class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-xs font-bold focus:border-blue-600 focus:outline-none bg-white transition"
+								>
+									<option value="PUBLISHED">게시 중 (PUBLISHED)</option>
+									<option value="DRAFT">임시 저장 (DRAFT)</option>
+								</select>
+							</div>
+
+							<div>
+								<label for="edit-published-input" class="block text-xs font-bold text-slate-700 mb-2">게시 일시</label>
 								<input
-									id="edit-slug-input"
+									id="edit-published-input"
+									type="datetime-local"
+									bind:value={editForm.published_at}
+									class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-xs font-bold focus:border-blue-600 focus:outline-none transition"
+								/>
+							</div>
+
+							<div>
+								<label for="edit-rank-input" class="block text-xs font-bold text-slate-700 mb-2">최소 등급 (Rank)</label>
+								<input
+									id="edit-rank-input"
+									type="number"
+									bind:value={editForm.min_rank}
+									min="0"
+									max="10"
+									class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-xs font-bold focus:border-blue-600 focus:outline-none transition"
+								/>
+							</div>
+
+							<div>
+								<label for="edit-redirect-input" class="block text-xs font-bold text-slate-700 mb-2">리다이렉트 URL (선택)</label>
+								<input
+									id="edit-redirect-input"
 									type="text"
-									bind:value={editForm.slug}
-									class="w-full px-4 py-3 rounded-r-2xl border-2 border-slate-200 text-sm font-mono font-bold focus:border-blue-600 focus:outline-none transition"
-									placeholder="about-us"
+									bind:value={editForm.redirect_url}
+									class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-xs font-mono font-bold focus:border-blue-600 focus:outline-none transition"
+									placeholder="https://..."
 								/>
 							</div>
 						</div>
-					</div>
 
-					<!-- 상태, 게시일, 접근 권한, 리다이렉트 -->
-					<div class="grid grid-cols-1 md:grid-cols-4 gap-5">
+						<!-- Content Editor -->
 						<div>
-							<label for="edit-status-select" class="block text-xs font-bold text-slate-700 mb-2">게시 상태</label>
-							<select
-								id="edit-status-select"
-								bind:value={editForm.status}
-								class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-xs font-bold focus:border-blue-600 focus:outline-none bg-white transition"
-							>
-								<option value="PUBLISHED">게시 중 (PUBLISHED)</option>
-								<option value="DRAFT">임시 저장 (DRAFT)</option>
-							</select>
-						</div>
-
-						<div>
-							<label for="edit-published-input" class="block text-xs font-bold text-slate-700 mb-2">게시 일시</label>
-							<input
-								id="edit-published-input"
-								type="datetime-local"
-								bind:value={editForm.published_at}
-								class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-xs font-bold focus:border-blue-600 focus:outline-none transition"
-							/>
-						</div>
-
-						<div>
-							<label for="edit-rank-input" class="block text-xs font-bold text-slate-700 mb-2">최소 등급 (Rank)</label>
-							<input
-								id="edit-rank-input"
-								type="number"
-								bind:value={editForm.min_rank}
-								min="0"
-								max="10"
-								class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-xs font-bold focus:border-blue-600 focus:outline-none transition"
-							/>
-						</div>
-
-						<div>
-							<label for="edit-redirect-input" class="block text-xs font-bold text-slate-700 mb-2">리다이렉트 URL (선택)</label>
-							<input
-								id="edit-redirect-input"
-								type="text"
-								bind:value={editForm.redirect_url}
-								class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-xs font-mono font-bold focus:border-blue-600 focus:outline-none transition"
-								placeholder="https://..."
+							<span class="block text-xs font-bold text-slate-700 mb-2">본문 콘텐츠 (Tiptap 에디터 · 자동 임시저장)</span>
+							<TiptapEditor
+								bind:content={editForm.content}
+								bind:content_json={editForm.content_json}
+								slug={editForm.slug}
+								{draftKey}
 							/>
 						</div>
 					</div>
+				{/if}
 
-					<!-- Content Editor -->
+				<div class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-6">
 					<div>
-						<span class="block text-xs font-bold text-slate-700 mb-2">본문 콘텐츠 (Tiptap 에디터)</span>
-						<TiptapEditor bind:content={editForm.content} bind:content_json={editForm.content_json} slug={editForm.slug} />
-					</div>
-				</div>
-
-				<div class="mt-8 flex items-center justify-end gap-3 border-t border-slate-100 pt-6">
-					<button
-						type="button"
-						onclick={toggleEdit}
-						class="rounded-2xl border-2 border-slate-200 bg-white px-6 py-3 text-xs font-bold text-slate-600 hover:border-slate-300 hover:bg-slate-50 transition"
-					>
-						취소
-					</button>
-					<button
-						type="button"
-						onclick={handleSave}
-						disabled={isLoading}
-						class="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-8 py-3 text-sm font-black text-white shadow-sm hover:bg-blue-700 transition disabled:opacity-50"
-					>
-						{#if isLoading}
-							<span class="loading loading-spinner loading-xs"></span>
-							<span>저장 중...</span>
-						{:else}
-							<Icon icon="ph:floppy-disk-back-bold" class="text-base" />
-							<span>변경사항 저장</span>
+						{#if mode === 'edit' && page?.id}
+							<button
+								type="button"
+								onclick={handleDelete}
+								class="rounded-2xl border-2 border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-black text-rose-700 hover:bg-rose-600 hover:text-white transition"
+							>
+								페이지 삭제
+							</button>
 						{/if}
-					</button>
+					</div>
+					<div class="flex items-center gap-3">
+						<button
+							type="button"
+							onclick={toggleEdit}
+							class="rounded-2xl border-2 border-slate-200 bg-white px-6 py-3 text-xs font-bold text-slate-600 hover:border-slate-300 hover:bg-slate-50 transition"
+						>
+							취소
+						</button>
+						<button
+							type="button"
+							onclick={handleSave}
+							disabled={isLoading}
+							class="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-8 py-3 text-sm font-black text-white shadow-sm hover:bg-blue-700 transition disabled:opacity-50"
+						>
+							{#if isLoading}
+								<span class="loading loading-spinner loading-xs"></span>
+								<span>저장 중...</span>
+							{:else}
+								<Icon icon="ph:floppy-disk-back-bold" class="text-base" />
+								<span>변경사항 저장</span>
+							{/if}
+						</button>
+					</div>
 				</div>
 			</div>
 		{/if}
 	</main>
 </div>
+
+<!-- 🕒 수정 이력(버전 히스토리) & 1클릭 롤백 모달 -->
+{#if showRevisionsModal}
+	<div class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
+		<div class="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-2xl">
+			<div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+				<h3 class="flex items-center gap-2 text-base font-black text-slate-900">
+					<Icon icon="ph:clock-counter-clockwise-bold" class="text-indigo-600" />
+					<span>페이지 수정 이력 · 1클릭 롤백 ({revisions.length}건)</span>
+				</h3>
+				<button
+					type="button"
+					onclick={() => (showRevisionsModal = false)}
+					class="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+				>
+					<Icon icon="ph:x-bold" class="h-5 w-5" />
+				</button>
+			</div>
+
+			<div class="flex-1 overflow-y-auto space-y-3">
+				{#if loadingRevisions}
+					<div class="py-12 text-center text-xs font-bold text-slate-400">수정 이력을 불러오는 중...</div>
+				{:else if revisions.length === 0}
+					<div class="rounded-2xl border-2 border-dashed border-slate-200 py-12 text-center text-xs font-bold text-slate-400">
+						저장된 이전 버전 이력이 아직 없습니다. 페이지를 수정하면 이전 버전이 자동 스냅샷됩니다.
+					</div>
+				{:else}
+					{#each revisions as rev (rev.id)}
+						<div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<div class="flex flex-wrap items-center gap-2">
+									<span class="rounded-md bg-indigo-100 px-2 py-0.5 text-[10px] font-black text-indigo-700">{rev.reason}</span>
+									<span class="text-xs font-black text-slate-900">{rev.title}</span>
+									<span class="text-[11px] font-bold text-slate-400">
+										{rev.editor_name} · {rev.created_at ? new Date(rev.created_at).toLocaleString('ko-KR') : '-'}
+									</span>
+								</div>
+								<div class="flex items-center gap-1.5">
+									<button
+										type="button"
+										onclick={() => (previewRevision = previewRevision?.id === rev.id ? null : rev)}
+										class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+									>
+										{previewRevision?.id === rev.id ? '미리보기 닫기' : '내용 보기'}
+									</button>
+									<button
+										type="button"
+										disabled={restoringRevId !== null}
+										onclick={() => handleRestoreRevision(rev)}
+										class="rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-black text-white hover:bg-indigo-700 disabled:opacity-40"
+									>
+										{restoringRevId === rev.id ? '복원 중...' : '이 버전으로 롤백'}
+									</button>
+								</div>
+							</div>
+							{#if rev.content_preview}
+								<p class="text-[11px] text-slate-500 line-clamp-2">{rev.content_preview}</p>
+							{/if}
+							{#if previewRevision?.id === rev.id}
+								<div class="mt-2 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4">
+									<SafeHtml html={rev.content} class="prose prose-sm prose-slate max-w-none" />
+								</div>
+							{/if}
+						</div>
+					{/each}
+				{/if}
+			</div>
+		</div>
+	</div>
+{/if}
 
 <style>
 	:global(.page-engine .prose img) {
@@ -387,7 +667,6 @@
 		border-radius: 0 0.5rem 0.5rem 0;
 	}
 
-	/* 📱 모바일 세로 모드 + 하단 퀵 내비게이션 바 활성화(< 768px) 구간: 페이지 편집 카드 좌우 여백 0 */
 	@media (max-width: 767px) and (orientation: portrait) {
 		.page-engine-card {
 			width: 100vw;

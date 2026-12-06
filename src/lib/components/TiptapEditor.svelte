@@ -5,6 +5,7 @@
 	 */
 	import { onMount, onDestroy, tick } from 'svelte';
 	import { browser } from '$app/environment';
+	import { beforeNavigate } from '$app/navigation';
 	import { Editor, Extension } from '@tiptap/core';
 	import StarterKit from '@tiptap/starter-kit';
 	import Placeholder from '@tiptap/extension-placeholder';
@@ -25,8 +26,10 @@
 		EmbedNode,
 		ImageSliderNode,
 		LiveWidgetNode,
+		QrCodeNode,
 		parseChartDatasets
 	} from '$lib/components/tiptap/extensions';
+	import { clearTiptapDraft, loadTiptapDraft, saveTiptapDraft } from '$lib/utils/tiptapDraft';
 	import SliderBuilderModal from '$lib/components/tiptap/SliderBuilderModal.svelte';
 	import WidgetInsertModal from '$lib/components/tiptap/WidgetInsertModal.svelte';
 	import '$lib/components/tiptap/tiptap-blocks.css';
@@ -116,13 +119,17 @@
 		content_json = $bindable<Record<string, any> | null>(null),
 		editorInstance = $bindable<Editor | null>(null),
 		slug = '',
-		enableUpload = true
+		enableUpload = true,
+		draftKey = '',
+		warnOnLeave = true
 	}: {
 		content?: string;
 		content_json?: Record<string, any> | null;
 		editorInstance?: Editor | null;
 		slug?: string;
 		enableUpload?: boolean;
+		draftKey?: string;
+		warnOnLeave?: boolean;
 	} = $props();
 
 	let element = $state<HTMLDivElement | null>(null);
@@ -148,13 +155,68 @@
 	let widgetInitialAttrs = $state<Record<string, any> | null>(null);
 	let showUploadModal = $state(false);
 	let showPersonalPicker = $state(false);
-	let activeBlockModal = $state<'chart' | 'action' | 'embed' | null>(null);
+	let activeBlockModal = $state<'chart' | 'action' | 'embed' | 'qr' | null>(null);
 	let editingChartPos = $state<number | null>(null);
 	let isDirectUploading = $state(false);
 	let showHtmlSource = $state(false);
 	let htmlSourceDraft = $state('');
 	let lastEmittedHtml = content || '';
 	const userSubPath = $derived(auth.user?.id ? `USERS/${auth.user.id}` : '');
+
+	// 💾 자동 임시저장 & 이탈 경고 상태
+	let isDirty = $state(false);
+	let draftSavedTime = $state('');
+	let recoverableDraft = $state<{ html: string; savedAt: string } | null>(null);
+	let draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function scheduleDraftSave(html: string) {
+		if (!draftKey || !browser) return;
+		if (draftSaveTimer) clearTimeout(draftSaveTimer);
+		draftSaveTimer = setTimeout(() => {
+			const savedIso = saveTiptapDraft(draftKey, html);
+			if (savedIso) {
+				draftSavedTime = new Date(savedIso).toLocaleTimeString('ko-KR', {
+					hour: '2-digit',
+					minute: '2-digit',
+					second: '2-digit'
+				});
+			}
+		}, 1200);
+	}
+
+	function restoreDraft() {
+		if (!recoverableDraft || !editor) return;
+		const html = recoverableDraft.html;
+		lastEmittedHtml = html;
+		content = html;
+		editor.commands.setContent(html, { emitUpdate: false });
+		content_json = editor.getJSON();
+		isDirty = true;
+		recoverableDraft = null;
+		toast.success('임시저장된 본문을 복원했습니다.');
+	}
+
+	function discardDraft() {
+		if (draftKey) clearTiptapDraft(draftKey);
+		recoverableDraft = null;
+		draftSavedTime = '';
+		toast.info('임시저장 본문을 삭제했습니다.');
+	}
+
+	const handleBeforeUnload = (ev: BeforeUnloadEvent) => {
+		if (warnOnLeave && isDirty && draftKey && loadTiptapDraft(draftKey)) {
+			ev.preventDefault();
+			ev.returnValue = '';
+		}
+	};
+
+	beforeNavigate(({ cancel }) => {
+		if (browser && warnOnLeave && isDirty && draftKey && loadTiptapDraft(draftKey)) {
+			if (!confirm('작성 중인 내용이 저장되지 않았습니다. 이 페이지를 나가시겠습니까?')) {
+				cancel();
+			}
+		}
+	});
 
 	let chartForm = $state({
 		chartType: 'bar',
@@ -169,6 +231,7 @@
 	});
 	let actionForm = $state({ label: '휴무 신청 바로가기', url: '/v1/custom/dayoff', description: '직원 휴무 신청 페이지로 이동합니다.', style: 'primary' });
 	let embedForm = $state({ src: '', title: '임베드 콘텐츠' });
+	let qrForm = $state({ value: '/v1/custom/dispatch', title: '사내 배차 확인 QR', subtitle: '휴대폰으로 스캔하여 바로 이동', centerText: 'JEJU', size: '200' });
 
 	onMount(async () => {
 		if (!browser) return;
@@ -217,7 +280,8 @@
 					ActionCardNode,
 					EmbedNode,
 					ImageSliderNode,
-					LiveWidgetNode
+					LiveWidgetNode,
+					QrCodeNode
 				],
 				content: content,
 				editorProps: {
@@ -260,6 +324,8 @@
 					lastEmittedHtml = html;
 					content = html;
 					content_json = e.getJSON();
+					isDirty = true;
+					scheduleDraftSave(html);
 					const tableActive = e.isActive('table');
 					if (tableActive !== isTableActive) isTableActive = tableActive;
 					const calloutActive = e.isActive('callout');
@@ -282,8 +348,16 @@
 				onCreate: ({ editor: e }) => {
 					console.log('[Tiptap] 에디터 생성 완료');
 					editorInstance = e;
+					if (draftKey) {
+						const found = loadTiptapDraft(draftKey);
+						if (found && found.html.trim() !== (content || '').trim()) {
+							recoverableDraft = found;
+						}
+					}
 				}
 			});
+
+			window.addEventListener('beforeunload', handleBeforeUnload);
 		} catch (error) {
 			console.error('[Tiptap] 에디터 로딩 중 치명적 오류 발생:', error);
 		}
@@ -299,7 +373,9 @@
 	});
 
 	onDestroy(() => {
+		if (draftSaveTimer) clearTimeout(draftSaveTimer);
 		if (browser) {
+			window.removeEventListener('beforeunload', handleBeforeUnload);
 			console.log('[Tiptap] onDestroy 실행: 에디터 인스턴스 정리');
 		}
 		if (editor) {
@@ -562,6 +638,18 @@
 		editor?.chain().focus().insertContent({
 			type: 'embedFrame',
 			attrs: { ...embedForm }
+		}).run();
+		activeBlockModal = null;
+	}
+
+	function submitQrModal() {
+		if (!qrForm.value.trim()) {
+			toast.warning('QR 코드에 담을 URL 또는 사내 경로를 입력해 주세요.');
+			return;
+		}
+		editor?.chain().focus().insertContent({
+			type: 'tiptapQr',
+			attrs: { ...qrForm }
 		}).run();
 		activeBlockModal = null;
 	}
@@ -916,6 +1004,7 @@
 				<button type="button" title="영상 / 지도 임베드" onclick={() => (activeBlockModal = 'embed')} class="tool-btn"><Icon icon="ph:video-bold" /></button>
 				<button type="button" title="차트 삽입" onclick={openNewChartModal} class="tool-btn"><Icon icon="ph:chart-bar-bold" /></button>
 				<button type="button" title="이미지 슬라이더 삽입" onclick={openNewSliderModal} class="tool-btn {isSliderActive ? 'active' : ''}"><Icon icon="ph:slideshow-bold" /></button>
+				<button type="button" title="QR 코드 카드 삽입" onclick={() => (activeBlockModal = 'qr')} class="tool-btn text-emerald-700 hover:bg-emerald-50"><Icon icon="ph:qr-code-bold" /></button>
 				<button type="button" title="동적 위젯 삽입" onclick={openNewWidgetModal} class="tool-btn text-blue-700 hover:bg-blue-50"><Icon icon="ph:puzzle-piece-bold" /></button>
 				<button type="button" title="구분선" onclick={() => editor?.chain().focus().setHorizontalRule().run()} class="tool-btn"><Icon icon="ph:minus-bold" /></button>
 			</div>
@@ -1029,6 +1118,26 @@
 					{/each}
 				</div>
 			{/if}
+		</div>
+	{/if}
+
+	<!-- 💾 자동 임시저장 복원 / 상태 배너 -->
+	{#if recoverableDraft}
+		<div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs">
+			<span class="font-bold text-amber-900">
+				💾 이전에 작성하던 임시저장 본문이 있습니다
+				{#if recoverableDraft.savedAt}
+					({new Date(recoverableDraft.savedAt).toLocaleString('ko-KR')})
+				{/if}
+			</span>
+			<div class="flex items-center gap-1.5">
+				<button type="button" onclick={restoreDraft} class="rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-black text-white hover:bg-amber-700">복원하기</button>
+				<button type="button" onclick={discardDraft} class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100">버리기</button>
+			</div>
+		</div>
+	{:else if draftSavedTime}
+		<div class="flex items-center justify-end border-b border-slate-100 bg-slate-50/70 px-4 py-1 text-[11px] font-medium text-slate-400">
+			<span>💾 자동 임시저장됨 ({draftSavedTime})</span>
 		</div>
 	{/if}
 
@@ -1151,6 +1260,7 @@
 				<h3 class="text-base font-black text-slate-900">
 					{#if activeBlockModal === 'chart'}차트 삽입
 					{:else if activeBlockModal === 'action'}바로가기 버튼 카드 삽입
+					{:else if activeBlockModal === 'qr'}QR 코드 카드 삽입
 					{:else}영상 · 지도 임베드{/if}
 				</h3>
 				<button
@@ -1296,6 +1406,50 @@
 					<div class="flex justify-end gap-2 pt-2">
 						<button type="button" onclick={() => (activeBlockModal = null)} class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600">취소</button>
 						<button type="button" onclick={submitEmbedModal} class="rounded-xl bg-blue-600 px-5 py-2 text-xs font-black text-white hover:bg-blue-700">임베드 넣기</button>
+					</div>
+				</div>
+			{:else if activeBlockModal === 'qr'}
+				<div class="space-y-3">
+					<div class="flex flex-wrap gap-1.5">
+						{#each [
+							{ label: '배차표', path: '/v1/custom/dispatch', title: '배차표 확인 QR' },
+							{ label: '블랙박스', path: '/v1/custom/blackbox', title: '블랙박스 요청 QR' },
+							{ label: '휴무신청', path: '/v1/custom/dayoff', title: '휴무 신청 QR' },
+							{ label: '설문조사', path: '/v1/custom/survey', title: '현장 설문 QR' }
+						] as preset (preset.path)}
+							<button
+								type="button"
+								onclick={() => {
+									qrForm.value = preset.path;
+									qrForm.title = preset.title;
+								}}
+								class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-black text-emerald-800 hover:bg-emerald-100"
+							>
+								{preset.label}
+							</button>
+						{/each}
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold text-slate-700">QR URL 또는 사내 경로</label>
+						<input type="text" bind:value={qrForm.value} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 font-mono text-xs font-bold" placeholder="/v1/custom/dispatch 또는 https://..." />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold text-slate-700">카드 제목</label>
+						<input type="text" bind:value={qrForm.title} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
+					</div>
+					<div class="grid grid-cols-2 gap-2">
+						<div>
+							<label class="mb-1 block text-xs font-bold text-slate-700">부제목</label>
+							<input type="text" bind:value={qrForm.subtitle} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
+						</div>
+						<div>
+							<label class="mb-1 block text-xs font-bold text-slate-700">중앙 배지 문구</label>
+							<input type="text" bind:value={qrForm.centerText} maxlength={8} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" placeholder="JEJU" />
+						</div>
+					</div>
+					<div class="flex justify-end gap-2 pt-2">
+						<button type="button" onclick={() => (activeBlockModal = null)} class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600">취소</button>
+						<button type="button" onclick={submitQrModal} class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-black text-white hover:bg-emerald-700">QR 코드 넣기</button>
 					</div>
 				</div>
 			{/if}

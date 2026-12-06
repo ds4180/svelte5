@@ -989,3 +989,147 @@ export const LiveWidgetNode = Node.create({
 		};
 	}
 });
+
+/**
+ * 🔲 QR 코드 블록 노드 (`<div data-tiptap-qr ...>`)
+ * - 에디터 내부에서 실시간 QR 미리보기를 표시하고,
+ *   본문 조회(SafeHtml)에서는 QrCodeCard 위젯으로 자동 하이드레이션됩니다.
+ */
+export const QrCodeNode = Node.create({
+	name: 'tiptapQr',
+	group: 'block',
+	atom: true,
+	draggable: true,
+
+	addAttributes() {
+		return {
+			value: { default: '' },
+			title: { default: '' },
+			subtitle: { default: '' },
+			centerText: { default: '' },
+			size: { default: '200' },
+			showActions: { default: 'true' }
+		};
+	},
+
+	parseHTML() {
+		return [
+			{
+				tag: 'div[data-tiptap-qr]',
+				getAttrs: (el) => {
+					const dom = el as HTMLElement;
+					return {
+						value: dom.getAttribute('data-value') || '',
+						title: dom.getAttribute('data-title') || '',
+						subtitle: dom.getAttribute('data-subtitle') || '',
+						centerText: dom.getAttribute('data-center-text') || '',
+						size: dom.getAttribute('data-size') || '200',
+						showActions: dom.getAttribute('data-show-actions') || 'true'
+					};
+				}
+			}
+		];
+	},
+
+	renderHTML({ HTMLAttributes }) {
+		return [
+			'div',
+			mergeAttributes({
+				'data-tiptap-qr': '',
+				'data-value': String(HTMLAttributes.value || ''),
+				'data-title': String(HTMLAttributes.title || ''),
+				'data-subtitle': String(HTMLAttributes.subtitle || ''),
+				'data-center-text': String(HTMLAttributes.centerText || ''),
+				'data-size': String(HTMLAttributes.size || '200'),
+				'data-show-actions': String(HTMLAttributes.showActions || 'true'),
+				class: 'my-4 flex justify-center'
+			})
+		];
+	},
+
+	addNodeView() {
+		return ({ node, getPos, editor }) => {
+			let currentNode = node;
+			const box = document.createElement('div');
+			box.className =
+				'my-3 flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 px-4 py-3 text-xs';
+			box.contentEditable = 'false';
+
+			const left = document.createElement('div');
+			left.className = 'flex items-center gap-3 min-w-0 flex-1';
+
+			const img = document.createElement('img');
+			img.className = 'h-20 w-20 shrink-0 rounded-xl border border-slate-200 bg-white p-1 shadow-xs';
+			img.alt = 'QR Preview';
+
+			const info = document.createElement('div');
+			info.className = 'min-w-0 flex-1';
+
+			const renderPreview = (n: typeof node) => {
+				const rawVal = String(n.attrs.value || '').trim();
+				const titleText = String(n.attrs.title || 'QR 코드 블록');
+				const subText = String(n.attrs.subtitle || '');
+				info.innerHTML = `
+					<div class="flex items-center gap-1.5">
+						<span class="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white">QR 코드</span>
+						<span class="truncate font-black text-slate-900">${titleText.replace(/</g, '&lt;')}</span>
+					</div>
+					${subText ? `<div class="mt-0.5 truncate text-[11px] font-medium text-slate-600">${subText.replace(/</g, '&lt;')}</div>` : ''}
+					<div class="mt-1 truncate font-mono text-[11px] font-bold text-emerald-800">${rawVal.replace(/</g, '&lt;')}</div>
+				`;
+				if (rawVal) {
+					const resolved =
+						rawVal.startsWith('/') && typeof window !== 'undefined'
+							? `${window.location.origin}${rawVal}`
+							: rawVal;
+					import('$lib/utils/qr')
+						.then(({ generateQrDataUrl }) =>
+							generateQrDataUrl(resolved, {
+								size: 160,
+								centerText: String(n.attrs.centerText || '')
+							})
+						)
+						.then((url) => {
+							img.src = url;
+						})
+						.catch(() => {});
+				}
+			};
+			renderPreview(currentNode);
+
+			left.appendChild(img);
+			left.appendChild(info);
+
+			const delBtn = document.createElement('button');
+			delBtn.type = 'button';
+			delBtn.className =
+				'rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0';
+			delBtn.textContent = '삭제';
+			delBtn.addEventListener('click', (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				const pos = typeof getPos === 'function' ? getPos() : null;
+				if (typeof pos === 'number') {
+					editor
+						.chain()
+						.focus()
+						.deleteRange({ from: pos, to: pos + currentNode.nodeSize })
+						.run();
+				}
+			});
+
+			box.appendChild(left);
+			box.appendChild(delBtn);
+
+			return {
+				dom: box,
+				update(updatedNode) {
+					if (updatedNode.type.name !== 'tiptapQr') return false;
+					currentNode = updatedNode;
+					renderPreview(currentNode);
+					return true;
+				}
+			};
+		};
+	}
+});

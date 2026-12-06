@@ -88,6 +88,31 @@ registerWidgets([
 			})
 	},
 	{
+		id: 'tiptap-qr',
+		category: 'media',
+		label: 'QR 코드 카드',
+		icon: 'ph:qr-code-bold',
+		description: 'URL·사내 경로·안내 문구를 스캔 가능한 QR 카드로 표시',
+		selector: '[data-tiptap-qr]',
+		load: () => import('$lib/components/qr/QrCodeCard.svelte'),
+		mapProps: (el) => {
+			const value = (el.getAttribute('data-value') || '').trim();
+			if (!value) return null;
+			const resolvedValue =
+				value.startsWith('/') && typeof window !== 'undefined'
+					? `${window.location.origin}${value}`
+					: value;
+			return {
+				value: resolvedValue,
+				title: el.getAttribute('data-title') || '',
+				subtitle: el.getAttribute('data-subtitle') || '',
+				centerText: el.getAttribute('data-center-text') || '',
+				size: Math.min(360, Math.max(120, Number(el.getAttribute('data-size') || '200') || 200)),
+				showActions: el.getAttribute('data-show-actions') !== 'false'
+			};
+		}
+	},
+	{
 		id: 'slider',
 		category: 'media',
 		label: '이미지 슬라이더',
