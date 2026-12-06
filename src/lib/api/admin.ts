@@ -165,6 +165,21 @@ export const adminSendPush = <T = any>(data: Record<string, any>) =>
 	request<T>(`${BASE_URL}/push/send`, 'POST', data);
 export const adminDeletePushSubscription = <T = any>(id: number | string) =>
 	request<T>(`${BASE_URL}/push/subscriptions/${id}`, 'DELETE');
+export const adminTestPushSubscription = <T = any>(id: number | string) =>
+	request<T>(`${BASE_URL}/push/subscriptions/${id}/test`, 'POST');
+export const adminGetPushTasks = <T = any>(params?: { delivery_filter?: string; limit?: number }) => {
+	const qs = new URLSearchParams();
+	if (params?.delivery_filter && params.delivery_filter !== 'all') {
+		qs.set('delivery_filter', params.delivery_filter);
+	}
+	if (params?.limit) qs.set('limit', String(params.limit));
+	const suffix = qs.toString() ? `?${qs.toString()}` : '';
+	return request<T>(`${BASE_URL}/push/tasks${suffix}`);
+};
+export const adminResendPushTask = <T = any>(
+	taskId: number | string,
+	scope: 'failed_only' | 'all' = 'failed_only'
+) => request<T>(`${BASE_URL}/push/tasks/${taskId}/resend`, 'POST', { scope });
 export const adminGetPushOptions = <T = any>() => request<T>('/api/push/options');
 export const adminUpdatePushOptions = <T = any>(options: Record<string, boolean>) =>
 	request<T>('/api/push/options', 'PUT', { options });
