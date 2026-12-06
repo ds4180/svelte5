@@ -84,6 +84,39 @@
 	let isWsMenuOpen = $state(false);
 	let isFullscreen = $state(false);
 
+	// 🔒 SSR 라우트 가드 리다이렉트 시 권한 없음 토스트 안내 및 URL 쿼리 정리
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const sp = page.url.searchParams;
+		const reason =
+			sp.get('access_denied') ||
+			(sp.get('inactive') === 'true'
+				? 'inactive'
+				: sp.get('denied') === 'true'
+					? 'denied'
+					: sp.get('insufficient') === 'true'
+						? 'insufficient'
+						: null);
+		if (!reason) return;
+
+		const target = sp.get('target') || '해당 페이지';
+		if (reason === 'inactive') {
+			toast.warning(`'${target}' 앱은 현재 점검(비활성화) 중입니다.`);
+		} else if (reason === 'denied') {
+			toast.error(`'${target}' 접근이 차단되었습니다. (차단 그룹 소속)`);
+		} else {
+			toast.error(`'${target}'에 접근할 권한이 없습니다.`);
+		}
+
+		const nextUrl = new URL(window.location.href);
+		nextUrl.searchParams.delete('access_denied');
+		nextUrl.searchParams.delete('target');
+		nextUrl.searchParams.delete('insufficient');
+		nextUrl.searchParams.delete('denied');
+		nextUrl.searchParams.delete('inactive');
+		window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+	});
+
 	/**
 	 * 직급/랭크 레이블 반환 헬퍼 (SSOT: $lib/config/rank)
 	 * @param {any} rank

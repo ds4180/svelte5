@@ -5,7 +5,7 @@ import type { PageServerLoad } from './$types';
  * @file (app)/+page.server.ts (메인 리다이렉트 엔진)
  * @description 접속 즉시 백엔드에서 설정된 landing_page 로 리다이렉트 처리
  */
-export const load: PageServerLoad = async ({ fetch }) => {
+export const load: PageServerLoad = async ({ fetch, url }) => {
 	let landingPage = '/v1'; // fallback
 
 	try {
@@ -34,5 +34,11 @@ export const load: PageServerLoad = async ({ fetch }) => {
 		landingPage = '/v1';
 	}
 
-	throw redirect(302, landingPage);
+	// 리다이렉트 사유 쿼리(?access_denied=...)가 있으면 랜딩 페이지로 그대로 전달하여 토스트 안내 표시
+	const suffix = url.search
+		? landingPage.includes('?')
+			? `&${url.search.slice(1)}`
+			: url.search
+		: '';
+	throw redirect(302, `${landingPage}${suffix}`);
 };

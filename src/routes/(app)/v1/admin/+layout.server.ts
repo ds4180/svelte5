@@ -37,9 +37,11 @@ export const load: LayoutServerLoad = async ({ locals, url, fetch }) => {
 		};
 	}
 
-	// 3. [3차 관문] 백엔드 DB(AppRegistry) 기반 동적 경로·위임 권한 검증
+	// 3. [3차 관문] 백엔드 DB(AppRegistry) 기반 동적 경로·위임 권한 검증 (실제 진입 시도이므로 audit=true)
 	try {
-		const res = await fetch(`/api/v1/admin/access?path=${encodeURIComponent(currentPath)}`);
+		const res = await fetch(
+			`/api/v1/admin/access?path=${encodeURIComponent(currentPath)}&audit=true`
+		);
 		if (res.ok) {
 			const access = await res.json();
 
@@ -57,16 +59,20 @@ export const load: LayoutServerLoad = async ({ locals, url, fetch }) => {
 			}
 
 			const reason = access?.path_reason || access?.reason || 'insufficient';
+			const targetLabel =
+				access?.current_app?.title ||
+				access?.current_app?.name ||
+				access?.target_app_id ||
+				currentPath;
 			console.warn(
 				`🔒 [RouteGuard] ${user.username} (Lv.${rank}) - ${access?.target_app_id || currentPath} 차단 (사유: ${reason})`
 			);
 
+			const qs = `access_denied=${encodeURIComponent(reason)}&target=${encodeURIComponent(targetLabel)}`;
 			if (isDashboard || !access?.can_access_admin) {
-				throw redirect(302, '/');
+				throw redirect(302, `/?${qs}`);
 			}
-			const flag =
-				reason === 'inactive' ? 'inactive=true' : reason === 'denied' ? 'denied=true' : 'insufficient=true';
-			throw redirect(302, `/v1/admin?${flag}`);
+			throw redirect(302, `/v1/admin?${qs}`);
 		}
 	} catch (err: any) {
 		if (err?.status === 302 || err?.status === 301 || err?.location) {
@@ -76,5 +82,5 @@ export const load: LayoutServerLoad = async ({ locals, url, fetch }) => {
 	}
 
 	// Fail-Closed: 권한 조회 API 실패 시 비-root 접근 차단
-	throw redirect(302, '/');
+	throw redirect(302, `/?access_denied=insufficient&target=${encodeURIComponent(currentPath)}`);
 };

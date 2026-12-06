@@ -52,7 +52,8 @@ class ToastState {
 
 		// 🛡️ [방어 2]: 권한 오류 직후(1.5초 내) 컴포넌트 catch 블록에서 날아오는
 		//             2차 연쇄 에러("조회 실패", "로드 실패" 등)는 화면을 어지럽히지 않도록 자동 진압
-		if (type === 'error' && now - this.lastAuthErrorTime < 1500) {
+		//             (단, 방금 통과한 최초 권한 오류 토스트 자체(!isAuthError)는 진압하면 안 됨)
+		if (!isAuthError && type === 'error' && now - this.lastAuthErrorTime < 1500) {
 			console.warn(`[Toast Suppressed] 403 권한 차단 후속 에러 자동 진압: "${message}"`);
 			return '';
 		}
