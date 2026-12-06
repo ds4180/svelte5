@@ -4,6 +4,8 @@
 	 * [Tiptap 확장 도구 모달 (문서 서식 템플릿 · 찾기/바꾸기 · 전자서명 캔버스 · 배지/다단)]
 	 * ============================================================================
 	 */
+	import { onMount } from 'svelte';
+	import { browser } from '$app/environment';
 	import Icon from '@iconify/svelte';
 	import { portal } from '$lib/actions/portal';
 	import { toast } from '$lib/runes/toast.svelte';
@@ -26,8 +28,17 @@
 		onClose
 	}: Props = $props();
 
-	// 1. 사내 문서 서식 템플릿 5종
-	const TEMPLATES = [
+	interface DocTemplate {
+		id: string;
+		label: string;
+		desc: string;
+		html: string;
+	}
+
+	const TEMPLATE_STORAGE_KEY = 'tiptap_custom_templates_v1';
+
+	// 1. 기본 사내 문서 서식 템플릿 5종
+	const DEFAULT_TEMPLATES: DocTemplate[] = [
 		{
 			id: 'notice',
 			label: '📢 사내 공지사항',
@@ -59,6 +70,72 @@
 			html: `<h2>🚨 사고 · 장애 발생 경위서</h2><table><tbody><tr><th>발생 일시</th><td>2026-__-__ __:__</td><th>발생 장소</th><td></td></tr><tr><th>관련 차량/장비</th><td></td><th>보고자</th><td></td></tr></tbody></table><h3>1. 발생 경위</h3><p>시간 순서대로 객관적인 사실을 기재해 주세요.</p><h3>2. 원인 분석 및 현장 조치</h3><p></p><h3>3. 재발 방지 대책</h3><p></p>`
 		}
 	];
+
+	let templates = $state<DocTemplate[]>([...DEFAULT_TEMPLATES]);
+	let editingTemplate = $state<DocTemplate | null>(null);
+	let manageTemplates = $state(false);
+
+	onMount(() => {
+		if (!browser) return;
+		try {
+			const saved = localStorage.getItem(TEMPLATE_STORAGE_KEY);
+			if (saved) {
+				const parsed = JSON.parse(saved);
+				if (Array.isArray(parsed) && parsed.length > 0) {
+					templates = parsed;
+				}
+			}
+		} catch {
+			// ignore
+		}
+	});
+
+	function persistTemplates(next: DocTemplate[]) {
+		templates = next;
+		if (browser) {
+			try {
+				localStorage.setItem(TEMPLATE_STORAGE_KEY, JSON.stringify(next));
+			} catch {
+				// ignore
+			}
+		}
+	}
+
+	function startNewTemplate() {
+		editingTemplate = {
+			id: `custom_${Date.now()}`,
+			label: '새 사내 서식',
+			desc: '간단한 서식 설명',
+			html: '<h2>제목</h2><p>내용을 입력하세요.</p>'
+		};
+	}
+
+	function saveEditingTemplate() {
+		if (!editingTemplate || !editingTemplate.label.trim() || !editingTemplate.html.trim()) {
+			toast.warning('서식 이름과 HTML 내용을 입력해 주세요.');
+			return;
+		}
+		const exists = templates.some((t) => t.id === editingTemplate!.id);
+		const next = exists
+			? templates.map((t) => (t.id === editingTemplate!.id ? { ...editingTemplate! } : t))
+			: [...templates, { ...editingTemplate! }];
+		persistTemplates(next);
+		editingTemplate = null;
+		toast.success('문서 서식이 저장되었습니다.');
+	}
+
+	function deleteTemplate(id: string) {
+		if (!confirm('이 문서 서식을 삭제하시겠습니까?')) return;
+		persistTemplates(templates.filter((t) => t.id !== id));
+		toast.info('문서 서식이 삭제되었습니다.');
+	}
+
+	function resetDefaultTemplates() {
+		if (!confirm('기본 사내 서식 5종으로 초기화하시겠습니까?')) return;
+		persistTemplates([...DEFAULT_TEMPLATES]);
+		editingTemplate = null;
+		toast.success('기본 서식으로 초기화되었습니다.');
+	}
 
 	// 2. 찾기 및 바꾸기
 	let findText = $state('');
@@ -175,22 +252,83 @@
 			</div>
 
 			{#if activeModal === 'template'}
-				<div class="space-y-2.5 max-h-[60vh] overflow-y-auto">
-					{#each TEMPLATES as tpl (tpl.id)}
-						<button
-							type="button"
-							onclick={() => {
-								onInsertHtml(tpl.html);
-								toast.success(`'${tpl.label}' 서식이 삽입되었습니다.`);
-								onClose();
-							}}
-							class="flex w-full flex-col items-start rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-3.5 text-left transition hover:border-blue-500 hover:bg-blue-50/50"
-						>
-							<span class="text-sm font-black text-slate-900">{tpl.label}</span>
-							<span class="mt-0.5 text-xs font-medium text-slate-500">{tpl.desc}</span>
-						</button>
-					{/each}
-				</div>
+				{#if editingTemplate}
+					<div class="space-y-3">
+						<div>
+							<label for="tpl-label" class="mb-1 block text-xs font-bold text-slate-700">서식 이름</label>
+							<input id="tpl-label" type="text" bind:value={editingTemplate.label} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
+						</div>
+						<div>
+							<label for="tpl-desc" class="mb-1 block text-xs font-bold text-slate-700">설명</label>
+							<input id="tpl-desc" type="text" bind:value={editingTemplate.desc} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-bold" />
+						</div>
+						<div>
+							<label for="tpl-html" class="mb-1 block text-xs font-bold text-slate-700">서식 HTML 본문</label>
+							<textarea id="tpl-html" rows="6" bind:value={editingTemplate.html} class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 font-mono text-xs font-bold"></textarea>
+						</div>
+						<div class="flex justify-end gap-2 pt-1">
+							<button type="button" onclick={() => (editingTemplate = null)} class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600">취소</button>
+							<button type="button" onclick={saveEditingTemplate} class="rounded-xl bg-blue-600 px-5 py-2 text-xs font-black text-white hover:bg-blue-700">서식 저장</button>
+						</div>
+					</div>
+				{:else}
+					<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+						<span class="text-[11px] font-bold text-slate-500">클릭하면 본문에 즉시 삽입됩니다.</span>
+						<div class="flex items-center gap-1.5">
+							<button type="button" onclick={startNewTemplate} class="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-black text-white hover:bg-blue-600">
+								+ 새 서식
+							</button>
+							<button
+								type="button"
+								onclick={() => (manageTemplates = !manageTemplates)}
+								class="rounded-lg border px-2.5 py-1 text-[11px] font-bold {manageTemplates ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-600'}"
+							>
+								{manageTemplates ? '편집 완료' : '서식 편집'}
+							</button>
+							{#if manageTemplates}
+								<button type="button" onclick={resetDefaultTemplates} class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-100">
+									기본복원
+								</button>
+							{/if}
+						</div>
+					</div>
+					<div class="space-y-2.5 max-h-[55vh] overflow-y-auto">
+						{#each templates as tpl (tpl.id)}
+							<div class="flex items-center gap-2 rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-3 transition hover:border-blue-500 hover:bg-blue-50/50">
+								<button
+									type="button"
+									onclick={() => {
+										onInsertHtml(tpl.html);
+										toast.success(`'${tpl.label}' 서식이 삽입되었습니다.`);
+										onClose();
+									}}
+									class="min-w-0 flex-1 text-left"
+								>
+									<div class="text-sm font-black text-slate-900">{tpl.label}</div>
+									<div class="mt-0.5 truncate text-xs font-medium text-slate-500">{tpl.desc}</div>
+								</button>
+								{#if manageTemplates}
+									<div class="flex shrink-0 items-center gap-1">
+										<button
+											type="button"
+											onclick={() => (editingTemplate = { ...tpl })}
+											class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+										>
+											수정
+										</button>
+										<button
+											type="button"
+											onclick={() => deleteTemplate(tpl.id)}
+											class="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100"
+										>
+											삭제
+										</button>
+									</div>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				{/if}
 			{:else if activeModal === 'findReplace'}
 				<div class="space-y-3">
 					<div>
