@@ -63,6 +63,7 @@
 	let statusFilter = $state('all');
 	let unreadOnly = $state(false);
 	let mineOnly = $state(false);
+	let markingRecentRead = $state(false);
 	let dateFrom = $state('');
 	let dateTo = $state('');
 	let showAdvancedFilters = $state(false);
@@ -212,6 +213,27 @@
 		const prev =
 			editForm.extra_data && typeof editForm.extra_data === 'object' ? editForm.extra_data : {};
 		editForm.extra_data = /** @type {Record<string, any>} */ ({ ...prev, [key]: nextValue });
+	}
+
+	async function handleMarkRecentRead() {
+		if (!boardSlug || markingRecentRead) return;
+		if (!confirm('최근 90일 이내 안 읽은 게시글을 모두 읽음으로 표시할까요?')) return;
+		markingRecentRead = true;
+		try {
+			const res = await api.markRecentPostsRead(boardSlug);
+			const cnt = Number(res?.marked_count || 0);
+			if (cnt > 0) {
+				toast.success(`최근 90일 이내 게시글 ${cnt}건을 읽음 처리했습니다.`);
+			} else {
+				toast.info('최근 90일 이내 읽지 않은 게시글이 없습니다.');
+			}
+			currentPage = 1;
+			await loadData(true);
+		} catch (e) {
+			toast.error('일괄 읽음 처리 실패: ' + formatApiError(e));
+		} finally {
+			markingRecentRead = false;
+		}
 	}
 
 	// 📌 우측 다이나믹 폼(DynamicSidebar): 글쓰기/수정 시 게시물 메타 폼, 목록/상세 시 게시판 설정(+관리자 빠른 고정) 폼 주입
@@ -830,10 +852,23 @@
 									class="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 font-bold transition {unreadOnly
 										? 'border-blue-600 bg-blue-600 text-white'
 										: 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+									title="최근 90일 이내 작성된 글 중 읽지 않은 글만 보기"
 								>
 									<Icon icon="ph:eye-slash-bold" class="h-3.5 w-3.5" />
-									<span>안 읽은 글만</span>
+									<span>안 읽은 글만 (90일)</span>
 								</button>
+								{#if unreadOnly}
+									<button
+										type="button"
+										onclick={handleMarkRecentRead}
+										disabled={markingRecentRead}
+										class="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-black text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+										title="최근 90일 이내 미열람 글을 모두 읽음 처리합니다"
+									>
+										<Icon icon="ph:checks-bold" class="h-3.5 w-3.5" />
+										<span>{markingRecentRead ? '처리 중...' : '90일 이내 모두 읽음'}</span>
+									</button>
+								{/if}
 								<button
 									type="button"
 									onclick={() => {
