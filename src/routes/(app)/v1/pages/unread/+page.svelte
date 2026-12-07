@@ -50,14 +50,16 @@
 		if (resetPage) page = 1;
 		loading = true;
 		try {
-			const res = await api.getAllUnreadPosts({
-				board_slug: selectedBoardSlug || undefined,
-				date_from: dateFrom || undefined,
-				date_to: dateTo || undefined,
-				keyword: keyword.trim() || undefined,
+			const query: Record<string, any> = {
 				page: Math.max(0, page - 1),
 				size: pageSize
-			});
+			};
+			if (selectedBoardSlug.trim()) query.board_slug = selectedBoardSlug.trim();
+			if (dateFrom.trim()) query.date_from = dateFrom.trim();
+			if (dateTo.trim()) query.date_to = dateTo.trim();
+			if (keyword.trim()) query.keyword = keyword.trim();
+
+			const res = await api.getAllUnreadPosts(query);
 			items = res?.items || [];
 			boardCounts = res?.board_counts || [];
 			total = Number(res?.total || 0);
@@ -74,11 +76,12 @@
 		if (!confirm('안 읽은 게시글을 모두 읽음으로 표시할까요?')) return;
 		markingAll = true;
 		try {
-			const res = await api.markAllUnreadPostsRead({
-				board_slug: selectedBoardSlug || undefined,
-				date_from: dateFrom || undefined,
-				date_to: dateTo || undefined
-			});
+			const body: Record<string, string> = {};
+			if (selectedBoardSlug.trim()) body.board_slug = selectedBoardSlug.trim();
+			if (dateFrom.trim()) body.date_from = dateFrom.trim();
+			if (dateTo.trim()) body.date_to = dateTo.trim();
+
+			const res = await api.markAllUnreadPostsRead(body);
 			const cnt = Number(res?.marked_count || 0);
 			if (cnt > 0) {
 				toast.success(`게시글 ${cnt}건을 읽음 처리했습니다.`);
