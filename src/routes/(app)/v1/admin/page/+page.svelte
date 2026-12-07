@@ -148,6 +148,10 @@
 		draft: pages.filter((p) => p.status === 'DRAFT').length
 	});
 
+	let usedFooterSlugs = $derived(
+		new Set(pages.map((p) => p.options?.footer_slug).filter(Boolean))
+	);
+
 	async function loadData() {
 		loading = true;
 		try {
@@ -622,6 +626,11 @@
 									{#if p.is_active === false}
 										<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-600 border border-rose-200">
 											비활성
+										</span>
+									{/if}
+									{#if usedFooterSlugs.has(p.slug) || /^footer/i.test(p.slug || '')}
+										<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200">
+											푸터용
 										</span>
 									{/if}
 								</div>

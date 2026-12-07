@@ -129,4 +129,24 @@
 		margin: 0 0.4rem 0 0;
 		vertical-align: middle;
 	}
+	@media (max-width: 640px) {
+		.footer-layout-body :global(table),
+		.footer-layout-body :global(tbody),
+		.footer-layout-body :global(tr),
+		.footer-layout-body :global(th),
+		.footer-layout-body :global(td) {
+			display: block;
+			width: 100% !important;
+			padding-right: 0;
+		}
+		.footer-layout-body :global(td p) {
+			text-align: left !important;
+		}
+	}
+	@media print {
+		.page-custom-footer {
+			break-inside: avoid;
+			page-break-inside: avoid;
+		}
+	}
 </style>

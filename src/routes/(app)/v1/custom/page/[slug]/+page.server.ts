@@ -1,4 +1,4 @@
-import { error, isHttpError, redirect } from '@sveltejs/kit';
+import { error, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
 import { formatApiError } from '$lib/utils/error';
 import type { PageServerLoad } from './$types';
 
@@ -39,6 +39,13 @@ export const load: PageServerLoad = async ({ fetch, params, locals, url }) => {
 			? `/api/v1/page/detail/${slug}?count_view=false`
 			: `/api/v1/page/detail/${slug}`;
 		const res = await fetch(detailUrl);
+		if (res.status === 307 && !isEditRequest) {
+			const err = await res.json().catch(() => ({}));
+			const target = err?.detail?.redirect;
+			if (typeof target === 'string' && target.trim()) {
+				throw redirect(307, target.trim());
+			}
+		}
 		if (!res.ok) {
 			const err = await res.json().catch(() => ({}));
 			throw error(res.status, formatApiError(err, '페이지를 불러오지 못했습니다.'));
@@ -46,7 +53,7 @@ export const load: PageServerLoad = async ({ fetch, params, locals, url }) => {
 		const pageData = await res.json();
 		return { pageData, canEditPage };
 	} catch (e) {
-		if (isHttpError(e)) throw e;
+		if (isHttpError(e) || isRedirect(e)) throw e;
 		throw error(500, formatApiError(e, '페이지 조회 중 서버 오류가 발생했습니다.'));
 	}
 };
