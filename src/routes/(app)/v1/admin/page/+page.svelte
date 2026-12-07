@@ -693,7 +693,10 @@
 								bind:checked={metaForm.is_active}
 								class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
 							/>
-							<span class="text-xs font-black text-slate-800">시스템 활성화</span>
+							<div>
+								<span class="block text-xs font-black text-slate-800">페이지 접근 허용 (운영 ON)</span>
+								<span class="block text-[10px] font-medium text-slate-500">해제 시 일반 접근 차단 · 리다이렉트 시 자동 이동</span>
+							</div>
 						</label>
 					</div>
 				</div>
@@ -754,7 +757,7 @@
 							{/each}
 						</div>
 					{:else}
-						<p class="text-[11px] font-medium text-slate-400">등록된 커스텀 JSONB 속성이 없습니다.</p>
+						<p class="text-[11px] font-medium text-amber-600">구현되지 않았습니다. (추후 백엔드 JSONB 속성 연동 예정)</p>
 					{/if}
 				</div>
 
