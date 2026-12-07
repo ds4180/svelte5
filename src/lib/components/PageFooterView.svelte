@@ -64,31 +64,26 @@
 </script>
 
 {#if hasContent}
-	<footer
-		class="page-custom-footer mt-10 rounded-2xl border border-slate-200/90 bg-slate-50/70 px-5 py-5 sm:px-7 sm:py-6"
-	>
+	<footer class="page-custom-footer mt-12 border-t border-slate-200 pt-6">
 		{#if resolvedFooter.html.trim()}
-			<div class="footer-layout-body">
-				<SafeHtml
-					html={resolvedFooter.html}
-					class="prose prose-slate prose-sm max-w-none prose-headings:font-bold prose-p:my-1.5 prose-p:leading-relaxed"
-				/>
+			<div class="footer-layout-body not-prose">
+				<SafeHtml html={resolvedFooter.html} class="max-w-none" />
 			</div>
 		{/if}
 
 		{#if resolvedFooter.remainingMeta.length > 0}
 			<div
 				class="flex flex-wrap items-center gap-2 {resolvedFooter.html.trim()
-					? 'mt-4 border-t border-slate-200/80 pt-4'
+					? 'mt-4 border-t border-slate-100 pt-3'
 					: ''}"
 			>
 				{#each resolvedFooter.remainingMeta as item (item.key)}
 					<div
-						class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs shadow-2xs"
+						class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px]"
 					>
-						<span class="font-black text-slate-500">{item.key}</span>
+						<span class="font-bold text-slate-500">{item.key}</span>
 						<span class="text-slate-300">|</span>
-						<span class="font-bold text-slate-800">{item.value}</span>
+						<span class="font-semibold text-slate-700">{item.value}</span>
 					</div>
 				{/each}
 			</div>
