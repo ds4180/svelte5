@@ -395,7 +395,7 @@
 															class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700"
 														>
 															<Icon icon="ph:users-three-bold" class="h-4 w-4 text-blue-600" />
-															<span>열람자 현황</span>
+															<span>열람 확인 (log)</span>
 														</button>
 														<button
 															type="button"
@@ -754,7 +754,7 @@
 			<div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
 				<h3 class="flex items-center gap-2 text-base font-black text-slate-900">
 					<Icon icon="ph:users-three-bold" class="text-blue-600" />
-					<span>페이지 열람자 현황 ({viewersList.length}건)</span>
+					<span>열람 확인 (log) · {viewersList.length}건</span>
 				</h3>
 				<button type="button" onclick={() => (showViewersModal = false)} class="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100">
 					<Icon icon="ph:x-bold" class="h-5 w-5" />
