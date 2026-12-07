@@ -49,6 +49,58 @@ export const markRecentPostsRead = (
 		{ offline: false, silent: true }
 	);
 
+export interface UnreadBoardCount {
+	slug: string;
+	name: string;
+	count: number;
+}
+
+export interface UnreadPostItem {
+	id: number;
+	board_id: number;
+	board_slug: string;
+	board_name: string;
+	board_seq?: number | null;
+	title: string;
+	category?: string;
+	require_read_receipt?: boolean;
+	is_pinned?: boolean;
+	user_name?: string;
+	view_count?: number;
+	create_date: string;
+}
+
+export interface AllUnreadPostsResponse {
+	total: number;
+	all_total: number;
+	board_counts: UnreadBoardCount[];
+	items: UnreadPostItem[];
+}
+
+export const getAllUnreadPosts = (params: {
+	board_slug?: string;
+	date_from?: string;
+	date_to?: string;
+	keyword?: string;
+	page?: number;
+	size?: number;
+} = {}) => fastApi<AllUnreadPostsResponse>('GET', '/api/v1/board/unread/all', params);
+
+export const markAllUnreadPostsRead = (params: {
+	board_slug?: string;
+	date_from?: string;
+	date_to?: string;
+} = {}) =>
+	fastApi<{ marked_count: number }>(
+		'POST',
+		'/api/v1/board/unread/mark-read',
+		params,
+		{ offline: false, silent: true }
+	);
+
+export const markSinglePostRead = (postId: number | string) =>
+	fastApi<any>('POST', `/api/v1/read-receipt/${postId}`, {}, { offline: false, silent: true });
+
 export const getBoardExportCsvUrl = (
 	slug: string,
 	params: { keyword?: string; category?: string } = {}

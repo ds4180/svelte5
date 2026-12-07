@@ -891,9 +891,17 @@
 										title="안 읽은 글을 모두 읽음 처리합니다"
 									>
 										<Icon icon="ph:checks-bold" class="h-3.5 w-3.5" />
-										<span>{markingRecentRead ? '처리 중...' : '모두 읽음 처리'}</span>
+											<span>{markingRecentRead ? '처리 중...' : '모두 읽음 처리'}</span>
 									</button>
 								{/if}
+								<a
+									href="/v1/pages/unread"
+									class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+									title="전체 게시판의 안 읽은 글 한곳에서 모아보기"
+								>
+									<Icon icon="ph:tray-bold" class="h-3.5 w-3.5" />
+									<span>전체 통합</span>
+								</a>
 								<button
 									type="button"
 									onclick={() => {
