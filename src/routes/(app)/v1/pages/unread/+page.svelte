@@ -280,7 +280,7 @@
 			<div class="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
 				{#each items as item (item.id)}
 					<div class="flex flex-col justify-between gap-3 px-4 py-3.5 transition hover:bg-slate-50/80 sm:flex-row sm:items-center sm:px-5">
-						<a href="/v1/app/board/{item.board_slug}/{item.id}" class="min-w-0 flex-1 space-y-1">
+						<a href="/v1/app/board/{item.board_slug}/{item.id}?from=unread" class="min-w-0 flex-1 space-y-1">
 							<div class="flex flex-wrap items-center gap-1.5">
 								<span class="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-black text-blue-700">
 									{item.board_name}
@@ -311,7 +311,7 @@
 
 						<div class="flex shrink-0 items-center gap-2">
 							<a
-								href="/v1/app/board/{item.board_slug}/{item.id}"
+								href="/v1/app/board/{item.board_slug}/{item.id}?from=unread"
 								class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
 							>
 								글 보기

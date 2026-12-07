@@ -14,6 +14,7 @@
 	import * as engines from '$lib/index';
 	import ServiceBundleRenderer from '$lib/components/ServiceBundleRenderer.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { page as pageState } from '$app/state';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import PrintAssist from '$lib/components/PrintAssist.svelte';
 	import BoardPostModals from './components/BoardPostModals.svelte';
@@ -88,6 +89,7 @@
 	let errorMessage = $state('');
 	let boardCategories = $derived(getBoardCategories(board?.options));
 	let boardAdminRank = $derived(Number(appInfo?.min_write_rank ?? 4));
+	let fromUnread = $derived(pageState.url.searchParams.get('from') === 'unread');
 
 	// 🛡️ [4단계 권한 기반 쓰기 권한 파생 상태]
 	let canWrite = $derived(
@@ -796,6 +798,14 @@
 									title={post.title || '게시글 인쇄'}
 									subtitle={`${board?.name || boardSlug} · #${post.board_seq ?? post.id}`}
 								/>
+							{/if}
+							{#if fromUnread}
+								<a
+									href="/v1/pages/unread"
+									class="inline-flex h-10 items-center justify-center rounded-xl border-2 border-blue-200 bg-blue-50 px-4 text-xs font-black text-blue-700 transition hover:bg-blue-100"
+								>
+									← 안 읽은 글로
+								</a>
 							{/if}
 							<a
 								href="/v1/app/board/{boardSlug}"
