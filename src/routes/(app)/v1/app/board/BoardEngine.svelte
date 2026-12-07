@@ -64,6 +64,7 @@
 	let unreadOnly = $state(false);
 	let mineOnly = $state(false);
 	let markingRecentRead = $state(false);
+	let dateFromAutoSet = $state(false);
 	let dateFrom = $state('');
 	let dateTo = $state('');
 	let showAdvancedFilters = $state(false);
@@ -215,17 +216,46 @@
 		editForm.extra_data = /** @type {Record<string, any>} */ ({ ...prev, [key]: nextValue });
 	}
 
+	/** @param {number} days */
+	function getDaysAgoIsoDate(days) {
+		const d = new Date();
+		d.setDate(d.getDate() - days);
+		const y = d.getFullYear();
+		const m = String(d.getMonth() + 1).padStart(2, '0');
+		const day = String(d.getDate()).padStart(2, '0');
+		return `${y}-${m}-${day}`;
+	}
+
+	function toggleUnreadOnly() {
+		unreadOnly = !unreadOnly;
+		if (unreadOnly) {
+			if (!dateFrom) {
+				dateFrom = getDaysAgoIsoDate(90);
+				dateFromAutoSet = true;
+			}
+		} else if (dateFromAutoSet) {
+			dateFrom = '';
+			dateFromAutoSet = false;
+		}
+		currentPage = 1;
+		loadData(true);
+	}
+
 	async function handleMarkRecentRead() {
 		if (!boardSlug || markingRecentRead) return;
-		if (!confirm('최근 90일 이내 안 읽은 게시글을 모두 읽음으로 표시할까요?')) return;
+		const rangeLabel = dateFrom || dateTo ? `${dateFrom || '처음'} ~ ${dateTo || '오늘'}` : '전체 기간';
+		if (!confirm(`[${rangeLabel}] 범위의 안 읽은 게시글을 모두 읽음으로 표시할까요?`)) return;
 		markingRecentRead = true;
 		try {
-			const res = await api.markRecentPostsRead(boardSlug);
+			const res = await api.markRecentPostsRead(boardSlug, {
+				date_from: dateFrom || undefined,
+				date_to: dateTo || undefined
+			});
 			const cnt = Number(res?.marked_count || 0);
 			if (cnt > 0) {
-				toast.success(`최근 90일 이내 게시글 ${cnt}건을 읽음 처리했습니다.`);
+				toast.success(`[${rangeLabel}] 게시글 ${cnt}건을 읽음 처리했습니다.`);
 			} else {
-				toast.info('최근 90일 이내 읽지 않은 게시글이 없습니다.');
+				toast.info(`[${rangeLabel}] 읽지 않은 게시글이 없습니다.`);
 			}
 			currentPage = 1;
 			await loadData(true);
@@ -844,18 +874,14 @@
 							{#if auth.user}
 								<button
 									type="button"
-									onclick={() => {
-										unreadOnly = !unreadOnly;
-										currentPage = 1;
-										loadData(true);
-									}}
+									onclick={toggleUnreadOnly}
 									class="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 font-bold transition {unreadOnly
 										? 'border-blue-600 bg-blue-600 text-white'
 										: 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
-									title="최근 90일 이내 작성된 글 중 읽지 않은 글만 보기"
+									title="읽지 않은 글만 보기 (클릭 시 90일 전 날짜가 자동 입력되며 자유롭게 수정 가능합니다)"
 								>
 									<Icon icon="ph:eye-slash-bold" class="h-3.5 w-3.5" />
-									<span>안 읽은 글만 (90일)</span>
+									<span>안 읽은 글만</span>
 								</button>
 								{#if unreadOnly}
 									<button
@@ -863,10 +889,10 @@
 										onclick={handleMarkRecentRead}
 										disabled={markingRecentRead}
 										class="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-black text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
-										title="최근 90일 이내 미열람 글을 모두 읽음 처리합니다"
+										title="현재 선택된 기간의 미열람 글을 모두 읽음 처리합니다"
 									>
 										<Icon icon="ph:checks-bold" class="h-3.5 w-3.5" />
-										<span>{markingRecentRead ? '처리 중...' : '90일 이내 모두 읽음'}</span>
+										<span>{markingRecentRead ? '처리 중...' : '모두 읽음 처리'}</span>
 									</button>
 								{/if}
 								<button
@@ -900,6 +926,7 @@
 										type="date"
 										bind:value={dateFrom}
 										onchange={() => {
+											dateFromAutoSet = false;
 											currentPage = 1;
 											loadData(true);
 										}}

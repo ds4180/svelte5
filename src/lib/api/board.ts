@@ -38,11 +38,14 @@ export const bulkOperatePosts = <T = any>(
 	payload: { action: 'delete' | 'pin' | 'unpin' | 'move'; post_ids: number[]; target_board_slug?: string }
 ) => fastApi<T>('POST', `/api/v1/board/bulk/${slug}`, payload, { offline: false, silent: true });
 
-export const markRecentPostsRead = (slug: string) =>
-	fastApi<{ marked_count: number; days: number }>(
+export const markRecentPostsRead = (
+	slug: string,
+	params: { date_from?: string; date_to?: string } = {}
+) =>
+	fastApi<{ marked_count: number }>(
 		'POST',
 		`/api/v1/board/mark-read-recent/${encodeURIComponent(slug)}`,
-		{},
+		params,
 		{ offline: false, silent: true }
 	);
 
