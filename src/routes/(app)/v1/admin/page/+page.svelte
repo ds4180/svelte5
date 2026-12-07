@@ -37,6 +37,8 @@
 		min_rank: 0,
 		is_active: true,
 		redirect_url: '',
+		footer_slug: '',
+		customOptions: /** @type {Array<{ key: string; value: string }>} */ ([]),
 		content: '',
 		content_json: /** @type {any} */ (null)
 	});
@@ -49,10 +51,23 @@
 			min_rank: 0,
 			is_active: true,
 			redirect_url: '',
+			footer_slug: '',
+			customOptions: [],
 			content: '',
 			content_json: null
 		};
 		activeTab = 'create';
+	}
+
+	function addCreateCustomOption() {
+		createForm.customOptions = [...createForm.customOptions, { key: '', value: '' }];
+	}
+
+	/**
+	 * @param {number} idx
+	 */
+	function removeCreateCustomOption(idx) {
+		createForm.customOptions = createForm.customOptions.filter((_, i) => i !== idx);
 	}
 
 	async function handleCreatePage() {
@@ -78,6 +93,16 @@
 				serverUrl: PUBLIC_SERVER_URL
 			});
 
+			/** @type {Record<string, any>} */
+			const createOptions = {};
+			if (createForm.footer_slug && createForm.footer_slug.trim()) {
+				createOptions.footer_slug = createForm.footer_slug.trim();
+			}
+			for (const opt of createForm.customOptions || []) {
+				const k = (opt.key || '').trim();
+				if (k && k !== 'footer_slug') createOptions[k] = opt.value;
+			}
+
 			await api.adminCreatePage({
 				title: createForm.title.trim(),
 				slug: normalizedSlug,
@@ -85,6 +110,7 @@
 				min_rank: Number(createForm.min_rank) || 0,
 				is_active: createForm.is_active,
 				redirect_url: createForm.redirect_url ? createForm.redirect_url.trim() : null,
+				options: createOptions,
 				content: publishedMedia.content,
 				content_json: publishedMedia.content_json || {}
 			});
@@ -112,6 +138,7 @@
 		expired_at: '',
 		min_rank: 0,
 		is_active: true,
+		footer_slug: '',
 		customOptions: []
 	}));
 
@@ -138,25 +165,11 @@
 	function openMetaModal(page) {
 		selectedPage = page;
 
-		const baseFields = [
-			'id',
-			'slug',
-			'title',
-			'status',
-			'redirect_url',
-			'published_at',
-			'expired_at',
-			'min_rank',
-			'is_active',
-			'content',
-			'content_json',
-			'view_count',
-			'created_at',
-			'updated_at'
-		];
-		const customOpts = Object.entries(page)
-			.filter(([k]) => !baseFields.includes(k))
-			.map(([k, v]) => ({ key: k, value: v }));
+		const rawOpts = page.options && typeof page.options === 'object' ? page.options : {};
+		const footerSlug = typeof rawOpts.footer_slug === 'string' ? rawOpts.footer_slug : '';
+		const customOpts = Object.entries(rawOpts)
+			.filter(([k]) => k !== 'footer_slug')
+			.map(([k, v]) => ({ key: k, value: v === null || v === undefined ? '' : String(v) }));
 
 		metaForm = {
 			id: page.id,
@@ -168,6 +181,7 @@
 			expired_at: page.expired_at ? toLocalISOString(page.expired_at) : '',
 			min_rank: page.min_rank || 0,
 			is_active: page.is_active ?? true,
+			footer_slug: footerSlug,
 			customOptions: customOpts
 		};
 		showMetaModal = true;
@@ -189,13 +203,21 @@
 		try {
 			const payload = { ...metaForm };
 			delete payload.customOptions;
+			delete payload.footer_slug;
 			if (!payload.published_at) payload.published_at = null;
 			if (!payload.expired_at) payload.expired_at = null;
 			if (!payload.redirect_url) payload.redirect_url = null;
 
+			/** @type {Record<string, any>} */
+			const nextOptions = {};
+			if (metaForm.footer_slug && metaForm.footer_slug.trim()) {
+				nextOptions.footer_slug = metaForm.footer_slug.trim();
+			}
 			metaForm.customOptions.forEach((/** @type {{ key: string; value: any }} */ opt) => {
-				if (opt.key.trim()) payload[opt.key.trim()] = opt.value;
+				const k = (opt.key || '').trim();
+				if (k && k !== 'footer_slug') nextOptions[k] = opt.value;
 			});
+			payload.options = nextOptions;
 
 			await api.adminUpdatePage(payload);
 			toast.success('페이지 설정이 업데이트되었습니다.');
@@ -465,6 +487,75 @@
 					<TiptapEditor bind:content={createForm.content} bind:content_json={createForm.content_json} slug={createForm.slug} />
 				</div>
 
+				<!-- 하단 Footer 연결 & JSONB 속성 -->
+				<div class="space-y-4 rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+					<div class="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-end">
+						<div>
+							<label for="create-footer-select" class="mb-1.5 block text-xs font-black text-slate-700">
+								하단 Footer 페이지 연결 (선택)
+							</label>
+							<select
+								id="create-footer-select"
+								bind:value={createForm.footer_slug}
+								class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+							>
+								<option value="">사용 안 함 (푸터 없음)</option>
+								{#each pages as fp (fp.id)}
+									<option value={fp.slug}>/{fp.slug} — {fp.title}</option>
+								{/each}
+							</select>
+						</div>
+						<p class="text-[11px] font-medium text-slate-500">
+							예: <code class="font-mono font-bold text-slate-700">footer01</code> 페이지를 먼저 만든 뒤,
+							여기서 선택하면 본문 하단에 푸터로 자동 결합됩니다.
+						</p>
+					</div>
+
+					<div class="space-y-2.5 border-t border-slate-200 pt-3">
+						<div class="flex items-center justify-between">
+							<span class="flex items-center gap-1.5 text-xs font-black text-slate-600">
+								<Icon icon="ph:brackets-curly-bold" class="text-blue-600" />
+								<span>Footer 추가 속성 (JSONB)</span>
+							</span>
+							<button
+								type="button"
+								onclick={addCreateCustomOption}
+								class="rounded-xl border border-amber-300 bg-amber-100 px-3 py-1 text-[11px] font-black text-amber-800 transition hover:bg-amber-200"
+							>
+								+ 속성 추가
+							</button>
+						</div>
+						{#if createForm.customOptions.length > 0}
+							<div class="space-y-2">
+								{#each createForm.customOptions as opt, idx}
+									<div class="flex items-center gap-2">
+										<input
+											type="text"
+											bind:value={opt.key}
+											placeholder="KEY (예: 담당부서)"
+											class="flex-1 rounded-xl border-2 border-slate-200 bg-slate-900 px-3 py-2 font-mono text-xs font-bold text-white focus:border-blue-500 focus:outline-none"
+										/>
+										<input
+											type="text"
+											bind:value={opt.value}
+											placeholder="VALUE (예: 안전관리팀)"
+											class="flex-[1.5] rounded-xl border-2 border-slate-200 bg-white px-3 py-2 text-xs font-bold focus:border-blue-600 focus:outline-none"
+										/>
+										<button
+											type="button"
+											onclick={() => removeCreateCustomOption(idx)}
+											class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-slate-200 bg-white text-slate-500 transition hover:border-rose-500 hover:bg-rose-500 hover:text-white"
+											aria-label="속성 삭제"
+										>
+											<Icon icon="ph:x-bold" class="text-sm" />
+										</button>
+									</div>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				</div>
+
 				<div class="flex items-center justify-between border-t border-slate-100 pt-6">
 					<label class="flex items-center gap-2 cursor-pointer">
 						<input
@@ -554,6 +645,11 @@
 
 							<h3 class="text-xl font-black text-slate-900 tracking-tight">{p.title}</h3>
 							<p class="font-mono text-xs font-bold text-blue-600 mt-1 truncate">/v1/custom/page/{p.slug}</p>
+							{#if p.options?.footer_slug}
+								<span class="mt-2 inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-700">
+									Footer: /{p.options.footer_slug}
+								</span>
+							{/if}
 						</div>
 
 						<div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
@@ -713,12 +809,28 @@
 					/>
 				</div>
 
-				<!-- JSONB 커스텀 속성 동적 추가 -->
-				<div class="space-y-3 pt-4 border-t-2 border-dashed border-slate-200">
+				<!-- 하단 Footer 연결 + JSONB 커스텀 속성 -->
+				<div class="space-y-4 pt-4 border-t-2 border-dashed border-slate-200">
+					<div>
+						<label for="meta-footer-select" class="block text-xs font-black text-slate-700 mb-1.5">
+							하단 Footer 페이지 연결 (<code class="font-mono text-blue-600">options.footer_slug</code>)
+						</label>
+						<select
+							id="meta-footer-select"
+							bind:value={metaForm.footer_slug}
+							class="w-full px-4 py-2.5 rounded-2xl border-2 border-slate-200 bg-white text-xs font-bold focus:border-blue-600 focus:outline-none transition"
+						>
+							<option value="">사용 안 함 (푸터 없음)</option>
+							{#each pages.filter((p) => p.slug !== metaForm.slug) as fp (fp.id)}
+								<option value={fp.slug}>/{fp.slug} — {fp.title}</option>
+							{/each}
+						</select>
+					</div>
+
 					<div class="flex items-center justify-between">
 						<span class="text-xs font-black text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
 							<Icon icon="ph:brackets-curly-bold" class="text-blue-600" />
-							Custom Page Properties (JSONB)
+							Footer 추가 속성 (JSONB)
 						</span>
 						<button
 							type="button"
@@ -736,13 +848,13 @@
 									<input
 										type="text"
 										bind:value={opt.key}
-										placeholder="KEY"
+										placeholder="KEY (예: 담당부서)"
 										class="flex-1 px-3 py-2 rounded-xl border-2 border-slate-200 bg-slate-900 text-white font-mono text-xs font-bold focus:border-blue-500 focus:outline-none"
 									/>
 									<input
 										type="text"
 										bind:value={opt.value}
-										placeholder="VALUE"
+										placeholder="VALUE (예: 안전관리팀)"
 										class="flex-[1.5] px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold focus:border-blue-600 focus:outline-none"
 									/>
 									<button
@@ -757,7 +869,9 @@
 							{/each}
 						</div>
 					{:else}
-						<p class="text-[11px] font-medium text-amber-600">구현되지 않았습니다. (추후 백엔드 JSONB 속성 연동 예정)</p>
+						<p class="text-[11px] font-medium text-slate-400">
+							추가된 JSONB 속성이 없습니다. 여기서 추가한 항목은 푸터 하단에 표시되며, 푸터 본문의 <code class="font-mono text-blue-600">{`{{키}}`}</code>와 자동 치환됩니다.
+						</p>
 					{/if}
 				</div>
 

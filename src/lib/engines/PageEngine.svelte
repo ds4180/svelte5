@@ -18,6 +18,7 @@
 	import type { PageItem, PageRevisionItem } from '$lib/api/page';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import SafeHtml from '$lib/components/SafeHtml.svelte';
+	import PageFooterView from '$lib/components/PageFooterView.svelte';
 	import PrintAssist from '$lib/components/PrintAssist.svelte';
 	import QrCodeCard from '$lib/components/qr/QrCodeCard.svelte';
 	import Icon from '@iconify/svelte';
@@ -95,8 +96,64 @@
 		min_rank: 0,
 		published_at: toLocalISOString(),
 		expired_at: null as string | null,
-		redirect_url: ''
+		redirect_url: '',
+		footer_slug: '',
+		customOptions: [] as Array<{ key: string; value: string }>
 	});
+
+	// 푸터 선택용 페이지 목록 (관리자 편집/작성 시 지연 로드)
+	let availableFooterPages = $state<PageItem[]>([]);
+	let loadedFooterPages = $state(false);
+
+	async function ensureFooterPagesLoaded() {
+		if (loadedFooterPages || !isAdmin) return;
+		loadedFooterPages = true;
+		try {
+			const list = await api.adminGetPages<PageItem[]>({ silent: true });
+			availableFooterPages = Array.isArray(list) ? list : [];
+		} catch {
+			availableFooterPages = [];
+		}
+	}
+
+	function buildEditOptions(): Record<string, any> {
+		const opts: Record<string, any> = {};
+		if (editForm.footer_slug?.trim()) {
+			opts.footer_slug = editForm.footer_slug.trim();
+		}
+		for (const item of editForm.customOptions || []) {
+			const k = (item.key || '').trim();
+			if (k && k !== 'footer_slug') {
+				opts[k] = item.value;
+			}
+		}
+		return opts;
+	}
+
+	const previewFooterPage = $derived.by(() => {
+		const slug = (editForm.footer_slug || '').trim();
+		if (!slug || slug === editForm.slug) return null;
+		const matched = availableFooterPages.find((p) => p.slug === slug);
+		if (matched) {
+			return {
+				id: matched.id,
+				slug: matched.slug,
+				title: matched.title,
+				content: matched.content || '',
+				updated_at: matched.updated_at || null
+			};
+		}
+		if (page?.footer_page?.slug === slug) return page.footer_page;
+		return null;
+	});
+
+	function addEditCustomOption() {
+		editForm.customOptions = [...editForm.customOptions, { key: '', value: '' }];
+	}
+
+	function removeEditCustomOption(idx: number) {
+		editForm.customOptions = editForm.customOptions.filter((_, i) => i !== idx);
+	}
 
 	// 권한 체크 (SSR AppRegistry '/v1/admin/page' 권한 판별 SSOT 사용 — min_rank=0 일반 열람자에게 절대 노출 금지)
 	let isAdmin = $derived(
@@ -168,8 +225,19 @@
 		}
 	});
 
+	$effect(() => {
+		if (mode !== 'view' && isAdmin) {
+			ensureFooterPagesLoaded();
+		}
+	});
+
 	function syncForm() {
 		if (!page) return;
+		const rawOpts = page.options && typeof page.options === 'object' ? page.options : {};
+		const footerSlug = typeof rawOpts.footer_slug === 'string' ? rawOpts.footer_slug : '';
+		const customOpts = Object.entries(rawOpts)
+			.filter(([k]) => k !== 'footer_slug')
+			.map(([key, v]) => ({ key, value: v === null || v === undefined ? '' : String(v) }));
 		editForm = {
 			id: page.id,
 			slug: page.slug,
@@ -181,7 +249,9 @@
 			min_rank: page.min_rank || 0,
 			published_at: page.published_at ? toLocalISOString(page.published_at) : toLocalISOString(),
 			expired_at: page.expired_at ? toLocalISOString(page.expired_at) : null,
-			redirect_url: page.redirect_url || ''
+			redirect_url: page.redirect_url || '',
+			footer_slug: footerSlug,
+			customOptions: customOpts
 		};
 	}
 
@@ -205,11 +275,26 @@
 			editForm.content = publishedMedia.content;
 			editForm.content_json = publishedMedia.content_json;
 
+			const savePayload = {
+				id: editForm.id,
+				slug: editForm.slug,
+				title: editForm.title,
+				content: editForm.content,
+				content_json: editForm.content_json,
+				status: editForm.status,
+				is_active: editForm.is_active,
+				min_rank: Number(editForm.min_rank) || 0,
+				published_at: editForm.published_at || null,
+				expired_at: editForm.expired_at || null,
+				redirect_url: editForm.redirect_url ? editForm.redirect_url.trim() : null,
+				options: buildEditOptions()
+			};
+
 			if (editForm.id) {
-				page = await api.adminUpdatePage(editForm);
+				page = await api.adminUpdatePage(savePayload);
 				toast.success('페이지가 성공적으로 수정되었습니다.');
 			} else {
-				page = await api.adminCreatePage(editForm);
+				page = await api.adminCreatePage(savePayload);
 				toast.success('새 페이지가 생성되었습니다.');
 			}
 			clearTiptapDraft(draftKey);
@@ -477,6 +562,8 @@
 							class="prose prose-slate max-w-none prose-headings:font-bold prose-p:leading-relaxed"
 						/>
 					</div>
+
+					<PageFooterView footerPage={page.footer_page} options={page.options} />
 				</article>
 			{:else}
 				<div class="flex h-60 flex-col items-center justify-center gap-4 text-slate-400">
@@ -538,6 +625,7 @@
 							html={editForm.content}
 							class="prose prose-slate max-w-none prose-headings:font-bold prose-p:leading-relaxed"
 						/>
+						<PageFooterView footerPage={previewFooterPage} options={buildEditOptions()} />
 					</div>
 				{:else}
 					<div class="space-y-6">
@@ -632,6 +720,79 @@
 								slug={editForm.slug}
 								{draftKey}
 							/>
+						</div>
+
+						<!-- 하단 Footer 연결 & JSONB 커스텀 속성 -->
+						<div class="space-y-4 rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+							<div class="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-end">
+								<div>
+									<label for="edit-footer-slug-select" class="mb-1.5 block text-xs font-black text-slate-700">
+										하단 Footer 페이지 연결 (예: footer01)
+									</label>
+									<select
+										id="edit-footer-slug-select"
+										bind:value={editForm.footer_slug}
+										class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+									>
+										<option value="">사용 안 함 (푸터 없음)</option>
+										{#each availableFooterPages.filter((p) => p.slug !== editForm.slug) as fp (fp.id)}
+											<option value={fp.slug}>/{fp.slug} — {fp.title}</option>
+										{/each}
+									</select>
+								</div>
+								<p class="text-[11px] font-medium leading-relaxed text-slate-500">
+									다른 페이지(예: <code class="font-mono font-bold text-slate-700">footer01</code>)를
+									하단 푸터로 붙입니다. 푸터 본문에 <code class="font-mono font-bold text-blue-600">{`{{키}}`}</code>를
+									넣으면 아래 JSONB 속성으로 자동 치환되고, 나머지 속성은 푸터 하단에 함께 표시됩니다.
+								</p>
+							</div>
+
+							<div class="space-y-2.5 border-t border-slate-200 pt-3.5">
+								<div class="flex items-center justify-between">
+									<span class="flex items-center gap-1.5 text-xs font-black text-slate-600">
+										<Icon icon="ph:brackets-curly-bold" class="text-blue-600" />
+										<span>Footer 추가 속성 (JSONB)</span>
+									</span>
+									<button
+										type="button"
+										onclick={addEditCustomOption}
+										class="rounded-xl border border-amber-300 bg-amber-100 px-3 py-1 text-[11px] font-black text-amber-800 transition hover:bg-amber-200"
+									>
+										+ 속성 추가
+									</button>
+								</div>
+
+								{#if editForm.customOptions.length > 0}
+									<div class="space-y-2">
+										{#each editForm.customOptions as opt, idx}
+											<div class="flex items-center gap-2">
+												<input
+													type="text"
+													bind:value={opt.key}
+													placeholder="KEY (예: 담당부서)"
+													class="flex-1 rounded-xl border-2 border-slate-200 bg-slate-900 px-3 py-2 font-mono text-xs font-bold text-white focus:border-blue-500 focus:outline-none"
+												/>
+												<input
+													type="text"
+													bind:value={opt.value}
+													placeholder="VALUE (예: 안전관리팀)"
+													class="flex-[1.5] rounded-xl border-2 border-slate-200 bg-white px-3 py-2 text-xs font-bold focus:border-blue-600 focus:outline-none"
+												/>
+												<button
+													type="button"
+													onclick={() => removeEditCustomOption(idx)}
+													class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-slate-200 bg-white text-slate-500 transition hover:border-rose-500 hover:bg-rose-500 hover:text-white"
+													aria-label="속성 삭제"
+												>
+													<Icon icon="ph:x-bold" class="text-sm" />
+												</button>
+											</div>
+										{/each}
+									</div>
+								{:else}
+									<p class="text-[11px] text-slate-400">추가된 JSONB 속성이 없습니다. (+ 속성 추가를 눌러 푸터에 항목을 추가할 수 있습니다)</p>
+								{/if}
+							</div>
 						</div>
 					</div>
 				{/if}

@@ -8,6 +8,14 @@
 
 import { fastApi, type FastApiOptions } from './index';
 
+export interface PageFooterSnippet {
+	id: number;
+	slug: string;
+	title: string;
+	content?: string | null;
+	updated_at?: string | null;
+}
+
 export interface PageItem {
 	id: number;
 	slug: string;
@@ -18,6 +26,8 @@ export interface PageItem {
 	is_active?: boolean;
 	min_rank?: number;
 	redirect_url?: string | null;
+	options?: Record<string, any>;
+	footer_page?: PageFooterSnippet | null;
 	published_at?: string | null;
 	expired_at?: string | null;
 	view_count?: number;
@@ -36,6 +46,7 @@ export interface PageUpsertPayload {
 	is_active?: boolean;
 	min_rank?: number;
 	redirect_url?: string | null;
+	options?: Record<string, any>;
 	published_at?: string | null;
 	expired_at?: string | null;
 	[key: string]: any;
