@@ -82,6 +82,7 @@ export const getAllUnreadPosts = (params: {
 	date_from?: string;
 	date_to?: string;
 	keyword?: string;
+	sort?: 'latest' | 'oldest';
 	page?: number;
 	size?: number;
 } = {}) => fastApi<AllUnreadPostsResponse>('GET', '/api/v1/board/unread/all', params);

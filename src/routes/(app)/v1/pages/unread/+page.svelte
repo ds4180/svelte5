@@ -15,13 +15,17 @@
 
 	const auth = getAuthContext();
 
-	function getDaysAgoIsoDate(days: number): string {
-		const d = new Date();
-		d.setDate(d.getDate() - days);
+	function formatLocalIsoDate(d: Date): string {
 		const y = d.getFullYear();
 		const m = String(d.getMonth() + 1).padStart(2, '0');
 		const day = String(d.getDate()).padStart(2, '0');
 		return `${y}-${m}-${day}`;
+	}
+
+	function getMonthsAgoIsoDate(months: number): string {
+		const d = new Date();
+		d.setMonth(d.getMonth() - months);
+		return formatLocalIsoDate(d);
 	}
 
 	let items = $state<UnreadPostItem[]>([]);
@@ -30,8 +34,9 @@
 	let allTotal = $state(0);
 
 	let selectedBoardSlug = $state('');
-	let dateFrom = $state(getDaysAgoIsoDate(90));
-	let dateTo = $state('');
+	const dateFrom = getMonthsAgoIsoDate(3);
+	const dateTo = formatLocalIsoDate(new Date());
+	let sort = $state<'latest' | 'oldest'>('latest');
 	let keyword = $state('');
 	let page = $state(1);
 	const pageSize = 30;
@@ -52,7 +57,8 @@
 		try {
 			const query: Record<string, any> = {
 				page: Math.max(0, page - 1),
-				size: pageSize
+				size: pageSize,
+				sort
 			};
 			if (selectedBoardSlug.trim()) query.board_slug = selectedBoardSlug.trim();
 			if (dateFrom.trim()) query.date_from = dateFrom.trim();
@@ -216,31 +222,30 @@
 				<div class="flex items-center gap-1.5">
 					<input
 						type="date"
-						bind:value={dateFrom}
-						onchange={() => loadUnread(true)}
-						class="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700"
+						value={dateFrom}
+						disabled
+						aria-label="조회 시작일 (3개월 고정)"
+						class="cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-500 opacity-80"
 					/>
 					<span class="text-slate-400">~</span>
 					<input
 						type="date"
-						bind:value={dateTo}
-						onchange={() => loadUnread(true)}
-						class="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700"
+						value={dateTo}
+						disabled
+						aria-label="조회 종료일 (오늘 고정)"
+						class="cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-500 opacity-80"
 					/>
-					{#if dateFrom || dateTo}
-						<button
-							type="button"
-							onclick={() => {
-								dateFrom = '';
-								dateTo = '';
-								loadUnread(true);
-							}}
-							class="rounded-lg px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-100"
-						>
-							전체기간
-						</button>
-					{/if}
 				</div>
+
+				<select
+					bind:value={sort}
+					onchange={() => loadUnread(true)}
+					aria-label="생성일 정렬"
+					class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 focus:border-blue-500 focus:bg-white focus:outline-none"
+				>
+					<option value="latest">생성일: 최신순</option>
+					<option value="oldest">생성일: 오래된순</option>
+				</select>
 
 				<div class="relative flex-1 min-w-[180px]">
 					<input
