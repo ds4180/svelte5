@@ -54,9 +54,18 @@
 							>
 								/{b.slug}
 							</span>
-							<span class="rounded-md border px-2.5 py-0.5 text-[10px] font-bold {badge.class}">
-								{badge.label}
-							</span>
+							<div class="flex items-center gap-1.5">
+								{#if b.is_active === false}
+									<span
+										class="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-black text-rose-700"
+									>
+										비활성
+									</span>
+								{/if}
+								<span class="rounded-md border px-2.5 py-0.5 text-[10px] font-bold {badge.class}">
+									{badge.label}
+								</span>
+							</div>
 						</div>
 						<h3 class="mt-1 text-xl font-black tracking-tight text-slate-900">{b.name}</h3>
 						<p class="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-500">

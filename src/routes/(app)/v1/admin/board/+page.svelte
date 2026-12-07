@@ -373,6 +373,9 @@
 
 		const payload = {
 			...editingBoard,
+			items_per_page: Math.max(1, Number(editingBoard.items_per_page) || 10),
+			min_read_rank: Number(editingBoard.min_read_rank ?? 0),
+			min_write_rank: Number(editingBoard.min_write_rank ?? 2),
 			service_instance_id: editingBoard.service_instance_id
 				? Number(editingBoard.service_instance_id)
 				: null,
