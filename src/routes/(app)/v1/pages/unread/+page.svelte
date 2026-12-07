@@ -11,6 +11,7 @@
 	import { getSiteTitle } from '$lib/config/site';
 	import { formatDate } from '$lib/utils';
 	import { formatApiError } from '$lib/utils/error';
+	import { extractFirstImage, stripHtml } from '../../app/board/layouts/boardUtils';
 	import Icon from '@iconify/svelte';
 
 	const auth = getAuthContext();
@@ -277,56 +278,95 @@
 				<p class="text-xs text-slate-400">현재 조건에 해당하는 읽지 않은 게시글이 없습니다.</p>
 			</div>
 		{:else}
-			<div class="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
+			<div class="flex flex-col gap-5">
 				{#each items as item (item.id)}
-					<div class="flex flex-col justify-between gap-3 px-4 py-3.5 transition hover:bg-slate-50/80 sm:flex-row sm:items-center sm:px-5">
-						<a href="/v1/app/board/{item.board_slug}/{item.id}?from=unread" class="min-w-0 flex-1 space-y-1">
-							<div class="flex flex-wrap items-center gap-1.5">
-								<span class="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-black text-blue-700">
-									{item.board_name}
-								</span>
-								{#if item.category}
-									<span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-										{item.category}
-									</span>
-								{/if}
-								{#if item.require_read_receipt}
-									<span class="rounded-md bg-purple-600 px-2 py-0.5 text-[10px] font-black text-white">
-										필독
-									</span>
-								{/if}
-								<span class="font-mono text-[11px] text-slate-400">NO.{item.board_seq ?? item.id}</span>
-							</div>
-							<h2 class="truncate text-sm font-black text-slate-900 hover:text-blue-600">
-								{item.title}
-							</h2>
-							<div class="flex items-center gap-2 text-[11px] font-medium text-slate-400">
-								<span>{item.user_name || '작성자'}</span>
-								<span>·</span>
-								<span>{formatDate(item.create_date)}</span>
-								<span>·</span>
-								<span>조회 {item.view_count || 0}</span>
-							</div>
-						</a>
-
-						<div class="flex shrink-0 items-center gap-2">
+					{@const thumb = extractFirstImage(item.content)}
+					{@const excerpt = item.summary_line || stripHtml(item.content) || '본문 내용이 없습니다.'}
+					<article
+						class="group flex flex-col gap-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-2xs transition hover:border-blue-400 hover:shadow-md sm:flex-row sm:items-stretch sm:p-6"
+					>
+						{#if thumb}
 							<a
 								href="/v1/app/board/{item.board_slug}/{item.id}?from=unread"
-								class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+								class="aspect-[16/10] w-full shrink-0 overflow-hidden rounded-2xl bg-slate-100 sm:aspect-square sm:w-44"
 							>
-								글 보기
+								<img
+									src={thumb}
+									alt={item.title}
+									loading="lazy"
+									class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+								/>
 							</a>
-							<button
-								type="button"
-								onclick={() => handleMarkSingleRead(item)}
-								disabled={markingPostId === item.id}
-								class="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
-							>
-								<Icon icon="ph:check-bold" class="h-3.5 w-3.5" />
-								<span>{markingPostId === item.id ? '...' : '읽음'}</span>
-							</button>
+						{/if}
+
+						<div class="flex min-w-0 flex-1 flex-col justify-between">
+							<a href="/v1/app/board/{item.board_slug}/{item.id}?from=unread" class="block">
+								<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+									<div class="flex flex-wrap items-center gap-1.5">
+										<span class="rounded-lg bg-blue-50 px-2.5 py-0.5 text-[11px] font-black text-blue-700">
+											{item.board_name}
+										</span>
+										{#if item.category}
+											<span class="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+												{item.category}
+											</span>
+										{/if}
+										{#if item.require_read_receipt}
+											<span class="rounded-lg bg-purple-600 px-2 py-0.5 text-[10px] font-black text-white">
+												필독
+											</span>
+										{/if}
+										<span class="rounded-lg bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-500">
+											NO.{item.board_seq ?? item.id}
+										</span>
+									</div>
+									<span class="text-[11px] font-bold text-slate-400">
+										{formatDate(item.create_date)}
+									</span>
+								</div>
+
+								<h2 class="line-clamp-2 text-lg font-black tracking-tight text-slate-900 transition-colors group-hover:text-blue-600 sm:text-xl">
+									{item.title}
+								</h2>
+
+								<p class="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">
+									{excerpt}
+								</p>
+							</a>
+
+							<div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs font-bold text-slate-400">
+								<div class="flex items-center gap-3">
+									<span class="inline-flex items-center gap-1.5 text-slate-600">
+										<Icon icon="ph:user-bold" class="h-3.5 w-3.5 text-slate-400" />
+										<span>{item.user_name || '작성자'}</span>
+									</span>
+									<span class="inline-flex items-center gap-1">
+										<Icon icon="ph:eye-bold" class="h-3.5 w-3.5" />
+										<span>조회 {item.view_count || 0}</span>
+									</span>
+								</div>
+
+								<div class="flex items-center gap-2">
+									<a
+										href="/v1/app/board/{item.board_slug}/{item.id}?from=unread"
+										class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+									>
+										<span>글 보기</span>
+										<Icon icon="ph:arrow-right-bold" class="h-3.5 w-3.5" />
+									</a>
+									<button
+										type="button"
+										onclick={() => handleMarkSingleRead(item)}
+										disabled={markingPostId === item.id}
+										class="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+									>
+										<Icon icon="ph:check-bold" class="h-3.5 w-3.5" />
+										<span>{markingPostId === item.id ? '...' : '읽음'}</span>
+									</button>
+								</div>
+							</div>
 						</div>
-					</div>
+					</article>
 				{/each}
 			</div>
 

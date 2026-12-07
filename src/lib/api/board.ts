@@ -62,6 +62,8 @@ export interface UnreadPostItem {
 	board_name: string;
 	board_seq?: number | null;
 	title: string;
+	content?: string;
+	summary_line?: string;
 	category?: string;
 	require_read_receipt?: boolean;
 	is_pinned?: boolean;
