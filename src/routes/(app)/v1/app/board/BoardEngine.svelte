@@ -243,8 +243,7 @@
 
 	async function handleMarkRecentRead() {
 		if (!boardSlug || markingRecentRead) return;
-		const rangeLabel = dateFrom || dateTo ? `${dateFrom || '처음'} ~ ${dateTo || '오늘'}` : '전체 기간';
-		if (!confirm(`[${rangeLabel}] 범위의 안 읽은 게시글을 모두 읽음으로 표시할까요?`)) return;
+		if (!confirm('안 읽은 게시글을 모두 읽음으로 표시할까요?')) return;
 		markingRecentRead = true;
 		try {
 			const res = await api.markRecentPostsRead(boardSlug, {
@@ -253,9 +252,9 @@
 			});
 			const cnt = Number(res?.marked_count || 0);
 			if (cnt > 0) {
-				toast.success(`[${rangeLabel}] 게시글 ${cnt}건을 읽음 처리했습니다.`);
+				toast.success(`게시글 ${cnt}건을 읽음 처리했습니다.`);
 			} else {
-				toast.info(`[${rangeLabel}] 읽지 않은 게시글이 없습니다.`);
+				toast.info('읽지 않은 게시글이 없습니다.');
 			}
 			currentPage = 1;
 			await loadData(true);
@@ -878,7 +877,7 @@
 									class="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 font-bold transition {unreadOnly
 										? 'border-blue-600 bg-blue-600 text-white'
 										: 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
-									title="읽지 않은 글만 보기 (클릭 시 90일 전 날짜가 자동 입력되며 자유롭게 수정 가능합니다)"
+									title="읽지 않은 글만 보기"
 								>
 									<Icon icon="ph:eye-slash-bold" class="h-3.5 w-3.5" />
 									<span>안 읽은 글만</span>
@@ -889,7 +888,7 @@
 										onclick={handleMarkRecentRead}
 										disabled={markingRecentRead}
 										class="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-black text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
-										title="현재 선택된 기간의 미열람 글을 모두 읽음 처리합니다"
+										title="안 읽은 글을 모두 읽음 처리합니다"
 									>
 										<Icon icon="ph:checks-bold" class="h-3.5 w-3.5" />
 										<span>{markingRecentRead ? '처리 중...' : '모두 읽음 처리'}</span>
