@@ -719,7 +719,7 @@
 								<span>글쓰기</span>
 							</a>
 						{/if}
-						{#if mode === 'list'}
+						{#if mode === 'list' && isBoardAdmin}
 							<a
 								href={api.getBoardExportCsvUrl(boardSlug, { keyword, category: selectedCategory })}
 								download
@@ -729,19 +729,17 @@
 								<Icon icon="ph:file-csv-bold" class="h-4 w-4" />
 								<span class="hidden sm:inline">CSV</span>
 							</a>
-							{#if isBoardAdmin}
-								<button
-									type="button"
-									onclick={toggleBulkMode}
-									class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 px-3.5 text-xs font-black transition {bulkMode
-										? 'border-slate-900 bg-slate-900 text-white'
-										: 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}"
-								>
-									<Icon icon="ph:check-square-offset-bold" class="h-4 w-4" />
-									<span>{bulkMode ? '일괄 관리 닫기' : '일괄 관리'}</span>
-								</button>
-							{/if}
-						{:else}
+							<button
+								type="button"
+								onclick={toggleBulkMode}
+								class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 px-3.5 text-xs font-black transition {bulkMode
+									? 'border-slate-900 bg-slate-900 text-white'
+									: 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}"
+							>
+								<Icon icon="ph:check-square-offset-bold" class="h-4 w-4" />
+								<span>{bulkMode ? '일괄 관리 닫기' : '일괄 관리'}</span>
+							</button>
+						{:else if mode !== 'list'}
 							{#if mode === 'view' && post}
 								<PrintAssist
 									title={post.title || '게시글 인쇄'}
@@ -755,13 +753,15 @@
 								← 목록으로
 							</a>
 						{/if}
-						<a
-							href="/v1/app/board"
-							class="inline-flex h-10 items-center justify-center rounded-xl border-2 border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
-							title="전체 게시판 목록"
-						>
-							전체 게시판
-						</a>
+						{#if isBoardAdmin}
+							<a
+								href="/v1/app/board"
+								class="inline-flex h-10 items-center justify-center rounded-xl border-2 border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
+								title="전체 게시판 목록"
+							>
+								전체 게시판
+							</a>
+						{/if}
 					</div>
 				</div>
 			</header>
