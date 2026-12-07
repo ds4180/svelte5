@@ -64,10 +64,13 @@
 </script>
 
 {#if hasContent}
-	<footer class="page-custom-footer mt-12 border-t border-slate-200 pt-6">
+	<footer class="page-custom-footer mt-12 border-t-2 border-slate-200 pt-6">
 		{#if resolvedFooter.html.trim()}
-			<div class="footer-layout-body not-prose">
-				<SafeHtml html={resolvedFooter.html} class="max-w-none" />
+			<div class="footer-layout-body">
+				<SafeHtml
+					html={resolvedFooter.html}
+					class="prose prose-slate prose-sm max-w-none"
+				/>
 			</div>
 		{/if}
 
@@ -90,3 +93,40 @@
 		{/if}
 	</footer>
 {/if}
+
+<style>
+	.footer-layout-body :global(table) {
+		width: 100%;
+		border-collapse: collapse;
+		margin: 0.25rem 0;
+		border: none !important;
+	}
+	.footer-layout-body :global(th),
+	.footer-layout-body :global(td) {
+		border: none !important;
+		background: transparent !important;
+		padding: 0.45rem 0.75rem 0.45rem 0;
+		vertical-align: top;
+	}
+	.footer-layout-body :global(p) {
+		margin-top: 0.2rem;
+		margin-bottom: 0.2rem;
+		line-height: 1.65;
+	}
+	.footer-layout-body :global(hr) {
+		margin: 0.75rem 0;
+		border-color: #e2e8f0;
+	}
+	.footer-layout-body :global(a) {
+		text-decoration: none;
+		font-weight: 600;
+	}
+	.footer-layout-body :global(a:hover) {
+		text-decoration: underline;
+	}
+	.footer-layout-body :global(img) {
+		display: inline-block;
+		margin: 0 0.4rem 0 0;
+		vertical-align: middle;
+	}
+</style>
