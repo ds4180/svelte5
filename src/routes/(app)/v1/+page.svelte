@@ -93,6 +93,47 @@
 		return 'OFFICE';
 	});
 
+	// 📱 모바일 대시보드 카드 가로 슬라이드 인디케이터 상태
+	let driverCarouselEl = $state(/** @type {HTMLDivElement | null} */ (null));
+	let driverSlideIndex = $state(0);
+	let adminCarouselEl = $state(/** @type {HTMLDivElement | null} */ (null));
+	let adminSlideIndex = $state(0);
+
+	/**
+	 * @param {HTMLDivElement | null} el
+	 * @param {(idx: number) => void} setter
+	 */
+	function handleCarouselScroll(el, setter) {
+		if (!el) return;
+		const children = Array.from(el.children);
+		if (!children.length) return;
+		const center = el.scrollLeft + el.clientWidth / 2;
+		let closest = 0;
+		let minDiff = Infinity;
+		children.forEach((child, idx) => {
+			const htmlChild = /** @type {HTMLElement} */ (child);
+			const childCenter = htmlChild.offsetLeft + htmlChild.offsetWidth / 2;
+			const diff = Math.abs(center - childCenter);
+			if (diff < minDiff) {
+				minDiff = diff;
+				closest = idx;
+			}
+		});
+		setter(closest);
+	}
+
+	/**
+	 * @param {HTMLDivElement | null} el
+	 * @param {number} index
+	 */
+	function scrollCarouselTo(el, index) {
+		if (!el) return;
+		const target = /** @type {HTMLElement | undefined} */ (el.children[index]);
+		if (target) {
+			el.scrollTo({ left: target.offsetLeft - 8, behavior: 'smooth' });
+		}
+	}
+
 	const DAYOFF_TYPE_LABELS = /** @type {Record<string, string>} */ ({
 		ANNUAL: '연차',
 		SICK: '병가',
@@ -503,14 +544,19 @@
 			</div>
 		</div>
 
-		<!-- 당일 & 명일(17시 이후) 근무일/휴무일 브리핑 카드 2개 -->
-		<div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-			<!-- 당일 근무 / 휴무 안내 -->
+		<!-- 당일 & 명일(17시 이후) 근무일/휴무일 브리핑 카드 2개 (모바일 가로 스와이프 슬라이드) -->
+		<div>
 			<div
-				class="rounded-3xl border-2 p-6 shadow-md {isTodayDayoff
-					? 'border-amber-400 bg-amber-50/50'
-					: 'border-slate-900 bg-white'}"
+				bind:this={driverCarouselEl}
+				onscroll={() => handleCarouselScroll(driverCarouselEl, (i) => (driverSlideIndex = i))}
+				class="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:grid lg:grid-cols-2 lg:gap-5 lg:overflow-visible lg:pb-0"
 			>
+				<!-- 당일 근무 / 휴무 안내 -->
+				<div
+					class="w-[90%] shrink-0 snap-center rounded-3xl border-2 p-6 shadow-md sm:w-[82%] lg:w-auto {isTodayDayoff
+						? 'border-amber-400 bg-amber-50/50'
+						: 'border-slate-900 bg-white'}"
+				>
 				<div class="mb-4 flex items-center justify-between">
 					<span
 						class="badge font-bold {!briefingLoaded
@@ -593,7 +639,7 @@
 
 			<!-- 명일 근무 / 휴무 안내 (배차 예고 공개 시각 설정 연동) -->
 			<div
-				class="rounded-3xl border-2 p-6 shadow-md {isTomorrowOpen && (firstTomorrowTrip || briefing?.tomorrow_dayoff)
+				class="w-[90%] shrink-0 snap-center rounded-3xl border-2 p-6 shadow-md sm:w-[82%] lg:w-auto {isTomorrowOpen && (firstTomorrowTrip || briefing?.tomorrow_dayoff)
 					? 'border-amber-500 bg-amber-50/60'
 					: 'border-slate-200 bg-slate-50'}"
 			>
@@ -642,6 +688,19 @@
 					<p class="text-lg font-black text-slate-700">내일 배정된 근무가 없습니다.</p>
 					<p class="mt-1 text-xs font-medium text-slate-500">휴무 또는 배차 대기 상태입니다.</p>
 				{/if}
+			</div>
+			</div>
+			<div class="mt-2 flex items-center justify-center gap-1.5 lg:hidden" aria-label="브리핑 카드 페이지 표시">
+				{#each [0, 1] as dotIdx (dotIdx)}
+					<button
+						type="button"
+						onclick={() => scrollCarouselTo(driverCarouselEl, dotIdx)}
+						aria-label={`${dotIdx + 1}번 카드로 이동`}
+						class="h-1.5 rounded-full transition-all {driverSlideIndex === dotIdx
+							? 'w-5 bg-slate-900'
+							: 'w-1.5 bg-slate-300'}"
+					></button>
+				{/each}
 			</div>
 		</div>
 
@@ -701,10 +760,15 @@
 			</div>
 		</div>
 
-		<!-- 📊 1. 상단 3대 관제 그래프 (처리율 도넛 · 주간 추이 · 유형별 현황) -->
-		<div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-			<!-- 그래프 1: 전체 요청 처리율 -->
-			<div class="min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+		<!-- 📊 1. 상단 3대 관제 그래프 (처리율 도넛 · 주간 추이 · 유형별 현황, 모바일 가로 스와이프 슬라이드) -->
+		<div>
+			<div
+				bind:this={adminCarouselEl}
+				onscroll={() => handleCarouselScroll(adminCarouselEl, (i) => (adminSlideIndex = i))}
+				class="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:grid lg:grid-cols-3 lg:overflow-visible lg:pb-0"
+			>
+				<!-- 그래프 1: 전체 요청 처리율 -->
+				<div class="w-[88%] shrink-0 snap-center min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:w-[76%] lg:w-auto">
 				<div class="mb-2 flex items-center justify-between">
 					<h2 class="text-sm font-black text-slate-900">전체 요청 처리율</h2>
 					{#if kanbanData.ready}
@@ -751,7 +815,7 @@
 			</div>
 
 			<!-- 그래프 2: 향후 10일(D+1 ~ D+10) 배차 작업률 -->
-			<div class="min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+			<div class="w-[88%] shrink-0 snap-center min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:w-[76%] lg:w-auto">
 				<div class="mb-2 flex items-center justify-between">
 					<h2 class="text-sm font-black text-slate-900">배차 작업률</h2>
 					<span class="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-black text-blue-700">
@@ -787,7 +851,7 @@
 			</div>
 
 			<!-- 그래프 3: 요청 유형별 미처리 분포 -->
-			<div class="min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+			<div class="w-[88%] shrink-0 snap-center min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:w-[76%] lg:w-auto">
 				<div class="mb-2 flex items-center justify-between">
 					<h2 class="text-sm font-black text-slate-900">현장 요청 · 지시 분포</h2>
 					<span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-black text-rose-700">
@@ -820,6 +884,19 @@
 						</div>
 					{/if}
 				</div>
+			</div>
+			</div>
+			<div class="mt-2 flex items-center justify-center gap-1.5 lg:hidden" aria-label="관제 차트 페이지 표시">
+				{#each [0, 1, 2] as dotIdx (dotIdx)}
+					<button
+						type="button"
+						onclick={() => scrollCarouselTo(adminCarouselEl, dotIdx)}
+						aria-label={`${dotIdx + 1}번 차트로 이동`}
+						class="h-1.5 rounded-full transition-all {adminSlideIndex === dotIdx
+							? 'w-5 bg-slate-900'
+							: 'w-1.5 bg-slate-300'}"
+					></button>
+				{/each}
 			</div>
 		</div>
 

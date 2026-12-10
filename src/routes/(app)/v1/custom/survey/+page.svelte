@@ -10,11 +10,73 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import { getSiteTitle } from '$lib/config/site';
 	import { formatApiError } from '$lib/utils/error';
+	import { swipe } from '$lib/actions/swipe';
 	import Icon from '@iconify/svelte';
 
 	let loading = $state(true);
 	let campaigns = $state<SurveyCampaign[]>([]);
+	const SURVEY_TAB_ORDER: Array<'OPEN' | 'CLOSED' | 'ALL'> = ['OPEN', 'CLOSED', 'ALL'];
 	let activeTab = $state<'OPEN' | 'CLOSED' | 'ALL'>('OPEN');
+	let tabSlideDir = $state<1 | -1>(1);
+	let tabDragX = $state(0);
+	let tabDragging = false;
+	let tabStartX = 0;
+	let tabStartY = 0;
+	let tabAxisLocked = false;
+
+	function selectSurveyTab(nextTab: 'OPEN' | 'CLOSED' | 'ALL') {
+		const curIdx = SURVEY_TAB_ORDER.indexOf(activeTab);
+		const nextIdx = SURVEY_TAB_ORDER.indexOf(nextTab);
+		if (curIdx !== -1 && nextIdx !== -1 && nextIdx !== curIdx) {
+			tabSlideDir = nextIdx > curIdx ? 1 : -1;
+		}
+		activeTab = nextTab;
+	}
+
+	function stepSurveyTab(dir: -1 | 1) {
+		const idx = SURVEY_TAB_ORDER.indexOf(activeTab);
+		if (idx === -1) return;
+		const nextIdx = idx + dir;
+		if (nextIdx >= 0 && nextIdx < SURVEY_TAB_ORDER.length) {
+			tabSlideDir = dir;
+			activeTab = SURVEY_TAB_ORDER[nextIdx];
+		}
+	}
+
+	function handleSurveyTouchStart(e: TouchEvent) {
+		if (e.touches.length !== 1) return;
+		tabDragging = true;
+		tabAxisLocked = false;
+		tabStartX = e.touches[0].clientX;
+		tabStartY = e.touches[0].clientY;
+	}
+
+	function handleSurveyTouchMove(e: TouchEvent) {
+		if (!tabDragging || e.touches.length !== 1) return;
+		const dx = e.touches[0].clientX - tabStartX;
+		const dy = e.touches[0].clientY - tabStartY;
+		if (!tabAxisLocked) {
+			if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+				tabDragging = false;
+				tabDragX = 0;
+				return;
+			}
+			if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+				tabAxisLocked = true;
+			}
+		}
+		if (tabAxisLocked) {
+			const curIdx = SURVEY_TAB_ORDER.indexOf(activeTab);
+			const atEdge = (dx > 0 && curIdx <= 0) || (dx < 0 && curIdx >= SURVEY_TAB_ORDER.length - 1);
+			tabDragX = Math.max(-110, Math.min(110, dx * (atEdge ? 0.2 : 0.65)));
+		}
+	}
+
+	function handleSurveyTouchEnd() {
+		tabDragging = false;
+		tabDragX = 0;
+		tabAxisLocked = false;
+	}
 
 	async function loadSurveys() {
 		loading = true;
@@ -123,7 +185,7 @@
 	<div class="flex items-center gap-2">
 		<button
 			type="button"
-			onclick={() => (activeTab = 'OPEN')}
+			onclick={() => selectSurveyTab('OPEN')}
 			class="rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'OPEN'
 				? 'bg-indigo-600 text-white shadow-sm'
 				: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
@@ -132,7 +194,7 @@
 		</button>
 		<button
 			type="button"
-			onclick={() => (activeTab = 'CLOSED')}
+			onclick={() => selectSurveyTab('CLOSED')}
 			class="rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'CLOSED'
 				? 'bg-indigo-600 text-white shadow-sm'
 				: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
@@ -141,7 +203,7 @@
 		</button>
 		<button
 			type="button"
-			onclick={() => (activeTab = 'ALL')}
+			onclick={() => selectSurveyTab('ALL')}
 			class="rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'ALL'
 				? 'bg-indigo-600 text-white shadow-sm'
 				: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
@@ -150,6 +212,23 @@
 		</button>
 	</div>
 
+	<div
+		role="region"
+		aria-label="조사 목록"
+		use:swipe={{ onSwipeLeft: () => stepSurveyTab(1), onSwipeRight: () => stepSurveyTab(-1) }}
+		ontouchstart={handleSurveyTouchStart}
+		ontouchmove={handleSurveyTouchMove}
+		ontouchend={handleSurveyTouchEnd}
+		ontouchcancel={handleSurveyTouchEnd}
+		class="overflow-hidden"
+	>
+		<div
+			style={tabDragX !== 0
+				? `transform: translate3d(${tabDragX}px, 0, 0);`
+				: 'transform: translate3d(0, 0, 0); transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);'}
+		>
+		{#key activeTab}
+		<div class={tabSlideDir > 0 ? 'survey-tab-next' : 'survey-tab-prev'}>
 	{#if loading}
 		<div class="py-16 text-center text-sm font-bold text-slate-400">조사 목록을 불러오는 중...</div>
 	{:else if filtered.length === 0}
@@ -239,4 +318,37 @@
 			{/each}
 		</div>
 	{/if}
+		</div>
+		{/key}
+		</div>
+	</div>
 </div>
+
+<style>
+	.survey-tab-next {
+		animation: surveyTabNext 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	.survey-tab-prev {
+		animation: surveyTabPrev 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	@keyframes surveyTabNext {
+		from {
+			opacity: 0.25;
+			transform: translate3d(64px, 0, 0);
+		}
+		to {
+			opacity: 1;
+			transform: translate3d(0, 0, 0);
+		}
+	}
+	@keyframes surveyTabPrev {
+		from {
+			opacity: 0.25;
+			transform: translate3d(-64px, 0, 0);
+		}
+		to {
+			opacity: 1;
+			transform: translate3d(0, 0, 0);
+		}
+	}
+</style>

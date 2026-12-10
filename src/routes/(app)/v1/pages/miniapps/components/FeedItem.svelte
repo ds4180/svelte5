@@ -22,8 +22,64 @@
 			link: null,
 			is_done: false
 		},
-		onAction = () => {}
+		onAction = () => {},
+		swipeToRead = false
 	} = $props();
+
+	let dragX = $state(0);
+	let dragging = $state(false);
+	let dismissed = $state(false);
+	let startX = 0;
+	let startY = 0;
+	let horizontalLocked = false;
+	const SWIPE_READ_THRESHOLD = 84;
+
+	/** @param {TouchEvent} e */
+	function handleCardTouchStart(e) {
+		if (!swipeToRead || dismissed || e.touches.length !== 1) return;
+		if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select')) return;
+		dragging = true;
+		horizontalLocked = false;
+		startX = e.touches[0].clientX;
+		startY = e.touches[0].clientY;
+	}
+
+	/** @param {TouchEvent} e */
+	function handleCardTouchMove(e) {
+		if (!dragging || e.touches.length !== 1) return;
+		const dx = e.touches[0].clientX - startX;
+		const dy = e.touches[0].clientY - startY;
+
+		if (!horizontalLocked) {
+			if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+				dragging = false;
+				dragX = 0;
+				return;
+			}
+			if (dx > 10 && dx > Math.abs(dy) * 1.2) {
+				horizontalLocked = true;
+			}
+		}
+
+		if (horizontalLocked) {
+			dragX = Math.max(0, Math.min(180, dx));
+		}
+	}
+
+	function handleCardTouchEnd() {
+		if (!dragging) return;
+		dragging = false;
+		if (dragX >= SWIPE_READ_THRESHOLD) {
+			dismissed = true;
+			dragX = 320;
+			setTimeout(() => {
+				onAction('swipe_read', item.status);
+			}, 180);
+		} else {
+			dragX = 0;
+		}
+		horizontalLocked = false;
+	}
 
 	// 타입별 테마 설정
 	/** @type {Record<string, any>} */
@@ -101,11 +157,37 @@
 	}
 </script>
 
-<div 
+<div
+	role="group"
 	in:fly={{ y: 15, duration: 300 }}
 	out:fade={{ duration: 150 }}
-	class="group relative flex flex-col justify-between rounded-2xl border-2 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg {config.bgColor} {config.borderColor} {isUrgent ? 'ring-2 ring-rose-500/40 shadow-md' : ''}"
+	data-no-swipe={swipeToRead ? 'true' : undefined}
+	ontouchstart={handleCardTouchStart}
+	ontouchmove={handleCardTouchMove}
+	ontouchend={handleCardTouchEnd}
+	ontouchcancel={handleCardTouchEnd}
+	class="relative overflow-hidden rounded-2xl"
 >
+	{#if swipeToRead}
+		<div
+			class="pointer-events-none absolute inset-0 flex items-center justify-start rounded-2xl px-5 transition-colors {dragX >= SWIPE_READ_THRESHOLD
+				? 'bg-emerald-600 text-white'
+				: 'bg-emerald-100 text-emerald-800'}"
+			style="opacity: {dragX > 4 ? Math.min(1, 0.25 + dragX / SWIPE_READ_THRESHOLD) : 0};"
+		>
+			<div class="flex items-center gap-2 text-xs font-black">
+				<Icon icon="ph:check-circle-bold" class="h-5 w-5" />
+				<span>{dragX >= SWIPE_READ_THRESHOLD ? '놓으면 읽음 처리' : '밀어서 읽음 처리'}</span>
+			</div>
+		</div>
+	{/if}
+
+	<div
+		style={swipeToRead && (dragX > 0 || dismissed)
+			? `transform: translate3d(${dragX}px, 0, 0); opacity: ${dismissed ? 0 : 1}; transition: ${dragging ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease'};`
+			: undefined}
+		class="group relative flex flex-col justify-between rounded-2xl border-2 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg {config.bgColor} {config.borderColor} {isUrgent ? 'ring-2 ring-rose-500/40 shadow-md' : ''}"
+	>
 	<!-- 카드 상단: 아이콘, 카테고리 뱃지, 상태 버튼 -->
 	<div class="flex items-center justify-between mb-3">
 		<div class="flex items-center gap-2">
@@ -233,5 +315,6 @@
 				<Icon icon="ph:trash-bold" class="text-xs" />
 			</button>
 		</div>
+	</div>
 	</div>
 </div>

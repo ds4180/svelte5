@@ -23,6 +23,7 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import { toLocalISOString } from '$lib/utils';
 	import { formatApiError } from '$lib/utils/error';
+	import { swipe } from '$lib/actions/swipe';
 
 	// 📝 새 메모 작성 상태
 	let memoTitle = $state('');
@@ -31,8 +32,105 @@
 	let memoAlarmTime = $state('');
 	let isSaving = $state(false);
 
-	// 🔍 탭 필터: 'ALL' | 'NOTIFICATION' | 'ALARM' | 'INSTRUCTION' | 'MEMO' | 'MESSAGE'
+	// 🔍 탭 필터: 'UNREAD' | 'ALL' | 'NOTIFICATION' | 'ALARM' | 'INSTRUCTION' | 'MEMO' | 'MESSAGE'
+	const MINIAPP_TAB_ORDER = ['UNREAD', 'ALL', 'NOTIFICATION', 'ALARM', 'INSTRUCTION', 'MEMO', 'MESSAGE'];
 	let activeTab = $state('ALL');
+	let tabSlideDir = $state(/** @type {1 | -1} */ (1));
+	let tabDragX = $state(0);
+	let tabDragging = $state(false);
+	let tabStartX = 0;
+	let tabStartY = 0;
+	let tabAxisLocked = false;
+	/** @type {{ id: any, label: string, prevStatus: string, prevIsDone: boolean } | null} */
+	let lastReadUndo = $state(null);
+	/** @type {ReturnType<typeof setTimeout> | null} */
+	let undoTimer = null;
+
+	/** @param {any} item */
+	function isUnreadItem(item) {
+		if (!item) return false;
+		return !item.is_done && item.status !== 'READ' && item.status !== 'COMPLETED' && item.status !== 'CONFIRMED';
+	}
+
+	let unreadItems = $derived(miniappStore.items.filter(isUnreadItem));
+
+	/** @param {string} nextTab */
+	function selectMiniappTab(nextTab) {
+		const curIdx = MINIAPP_TAB_ORDER.indexOf(activeTab);
+		const nextIdx = MINIAPP_TAB_ORDER.indexOf(nextTab);
+		if (curIdx !== -1 && nextIdx !== -1 && nextIdx !== curIdx) {
+			tabSlideDir = nextIdx > curIdx ? 1 : -1;
+		}
+		activeTab = nextTab;
+	}
+
+	/** @param {-1 | 1} dir */
+	function stepMiniappTab(dir) {
+		const idx = MINIAPP_TAB_ORDER.indexOf(activeTab);
+		if (idx === -1) return;
+		const nextIdx = idx + dir;
+		if (nextIdx >= 0 && nextIdx < MINIAPP_TAB_ORDER.length) {
+			tabSlideDir = dir;
+			activeTab = MINIAPP_TAB_ORDER[nextIdx];
+		}
+	}
+
+	/** @param {TouchEvent} e */
+	function handleMiniappTabTouchStart(e) {
+		if (activeTab === 'UNREAD' || e.touches.length !== 1) return;
+		if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"], canvas, [data-no-swipe]')) return;
+		tabDragging = true;
+		tabAxisLocked = false;
+		tabStartX = e.touches[0].clientX;
+		tabStartY = e.touches[0].clientY;
+	}
+
+	/** @param {TouchEvent} e */
+	function handleMiniappTabTouchMove(e) {
+		if (!tabDragging || e.touches.length !== 1) return;
+		const dx = e.touches[0].clientX - tabStartX;
+		const dy = e.touches[0].clientY - tabStartY;
+		if (!tabAxisLocked) {
+			if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+				tabDragging = false;
+				tabDragX = 0;
+				return;
+			}
+			if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+				tabAxisLocked = true;
+			}
+		}
+		if (tabAxisLocked) {
+			const curIdx = MINIAPP_TAB_ORDER.indexOf(activeTab);
+			const atEdge = (dx > 0 && curIdx <= 0) || (dx < 0 && curIdx >= MINIAPP_TAB_ORDER.length - 1);
+			tabDragX = Math.max(-110, Math.min(110, dx * (atEdge ? 0.2 : 0.65)));
+		}
+	}
+
+	function handleMiniappTabTouchEnd() {
+		tabDragging = false;
+		tabDragX = 0;
+		tabAxisLocked = false;
+	}
+
+	async function undoSwipeRead() {
+		if (!lastReadUndo) return;
+		const target = lastReadUndo;
+		lastReadUndo = null;
+		if (undoTimer) {
+			clearTimeout(undoTimer);
+			undoTimer = null;
+		}
+		try {
+			await miniappStore.updateItem(target.id, {
+				status: target.prevStatus,
+				is_done: target.prevIsDone
+			});
+			toast.info('읽음 처리가 취소되었습니다.');
+		} catch (/** @type {any} */ e) {
+			toast.error('되돌리기 실패: ' + formatApiError(e));
+		}
+	}
 
 	/** @type {Record<string, string>} */
 	const TAB_QUERY_MAP = {
@@ -113,7 +211,30 @@
 	 * @param {any} value
 	 */
 	async function handleAction(id, action, value) {
-		if (action === 'status') {
+		if (action === 'swipe_read') {
+			const targetItem = miniappStore.items.find((i) => i.id === id);
+			const prevStatus = String(targetItem?.status || 'PENDING');
+			const prevIsDone = Boolean(targetItem?.is_done);
+			const category = String(targetItem?.category || targetItem?.type || '');
+			const nextUpdate =
+				category === 'INSTRUCTION'
+					? { status: 'CONFIRMED' }
+					: category === 'MEMO' || category === 'ALARM'
+						? { is_done: true }
+						: { status: 'READ' };
+			await miniappStore.updateItem(id, nextUpdate);
+			lastReadUndo = {
+				id,
+				label: targetItem?.title || targetItem?.content?.slice(0, 18) || '카드',
+				prevStatus,
+				prevIsDone
+			};
+			if (undoTimer) clearTimeout(undoTimer);
+			undoTimer = setTimeout(() => {
+				lastReadUndo = null;
+				undoTimer = null;
+			}, 6000);
+		} else if (action === 'status') {
 			await miniappStore.updateItem(id, { status: value });
 		} else if (action === 'toggle_done') {
 			await miniappStore.updateItem(id, { is_done: value });
@@ -144,6 +265,7 @@
 
 	// 필터링된 피드 아이템 목록
 	let filteredItems = $derived.by(() => {
+		if (activeTab === 'UNREAD') return unreadItems;
 		if (activeTab === 'ALL') return miniappStore.items;
 		if (activeTab === 'NOTIFICATION') {
 			return miniappStore.items.filter((i) => 
@@ -386,14 +508,26 @@
 		<div class="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto scrollbar-none py-1">
 			<button
 				type="button"
-				onclick={() => (activeTab = 'ALL')}
-				class="rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}"
+				onclick={() => selectMiniappTab('UNREAD')}
+				class="flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'UNREAD' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}"
+			>
+				<span>읽지 않은 카드</span>
+				{#if unreadItems.length > 0}
+					<span class="rounded-full px-1.5 py-0.2 text-[10px] font-black {activeTab === 'UNREAD' ? 'bg-white/25 text-white' : 'bg-rose-100 text-rose-700'}">
+						{unreadItems.length}
+					</span>
+				{/if}
+			</button>
+			<button
+				type="button"
+				onclick={() => selectMiniappTab('ALL')}
+				class="shrink-0 rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}"
 			>
 				전체 피드 ({miniappStore.items.length})
 			</button>
 			<button
 				type="button"
-				onclick={() => (activeTab = 'NOTIFICATION')}
+				onclick={() => selectMiniappTab('NOTIFICATION')}
 				class="flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'NOTIFICATION' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}"
 			>
 				<span>공지/알림</span>
@@ -405,7 +539,7 @@
 			</button>
 			<button
 				type="button"
-				onclick={() => (activeTab = 'ALARM')}
+				onclick={() => selectMiniappTab('ALARM')}
 				class="flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'ALARM' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}"
 			>
 				<span>긴급 알람</span>
@@ -417,7 +551,7 @@
 			</button>
 			<button
 				type="button"
-				onclick={() => (activeTab = 'INSTRUCTION')}
+				onclick={() => selectMiniappTab('INSTRUCTION')}
 				class="flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'INSTRUCTION' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}"
 			>
 				<span>업무 지시</span>
@@ -429,7 +563,7 @@
 			</button>
 			<button
 				type="button"
-				onclick={() => (activeTab = 'MEMO')}
+				onclick={() => selectMiniappTab('MEMO')}
 				class="flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'MEMO' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}"
 			>
 				<span>개인 메모</span>
@@ -441,7 +575,7 @@
 			</button>
 			<button
 				type="button"
-				onclick={() => (activeTab = 'MESSAGE')}
+				onclick={() => selectMiniappTab('MESSAGE')}
 				class="flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition {activeTab === 'MESSAGE' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}"
 			>
 				<span>메시지</span>
@@ -459,8 +593,54 @@
 	</div>
 
 	<!-- ===================================================================== -->
-	<!-- 5. 액션 피드 카드 그리드 (Feed Grid) -->
+	<!-- 5. 액션 피드 카드 그리드 (Feed Grid · 읽지 않은 카드 탭은 카드별 스와이프 읽음 지원) -->
 	<!-- ===================================================================== -->
+	{#if activeTab === 'UNREAD' && unreadItems.length > 0}
+		<div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-2.5 text-xs font-bold text-emerald-800">
+			<span class="flex items-center gap-2">
+				<Icon icon="ph:hand-swipe-right-bold" class="h-4 w-4 text-emerald-600" />
+				<span>카드를 오른쪽으로 밀면 바로 읽음 처리됩니다.</span>
+			</span>
+			{#if lastReadUndo}
+				<button
+					type="button"
+					onclick={undoSwipeRead}
+					class="rounded-xl bg-emerald-700 px-3 py-1 text-[11px] font-black text-white shadow-xs transition hover:bg-emerald-800"
+				>
+					방금 처리됨 · 되돌리기
+				</button>
+			{/if}
+		</div>
+	{:else if lastReadUndo}
+		<div class="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-2.5 text-xs font-bold text-emerald-800">
+			<span>'{lastReadUndo.label}' 읽음 처리 완료</span>
+			<button
+				type="button"
+				onclick={undoSwipeRead}
+				class="rounded-xl bg-emerald-700 px-3 py-1 text-[11px] font-black text-white shadow-xs transition hover:bg-emerald-800"
+			>
+				되돌리기
+			</button>
+		</div>
+	{/if}
+
+	<div
+		role="region"
+		aria-label="미니앱 피드 목록"
+		use:swipe={{ enabled: activeTab !== 'UNREAD', onSwipeLeft: () => stepMiniappTab(1), onSwipeRight: () => stepMiniappTab(-1) }}
+		ontouchstart={handleMiniappTabTouchStart}
+		ontouchmove={handleMiniappTabTouchMove}
+		ontouchend={handleMiniappTabTouchEnd}
+		ontouchcancel={handleMiniappTabTouchEnd}
+		class="overflow-hidden"
+	>
+		<div
+			style={tabDragX !== 0
+				? `transform: translate3d(${tabDragX}px, 0, 0);`
+				: 'transform: translate3d(0, 0, 0); transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);'}
+		>
+		{#key activeTab}
+		<div class={tabSlideDir > 0 ? 'miniapp-tab-next' : 'miniapp-tab-prev'}>
 	{#if miniappStore.loading}
 		<div class="flex flex-col items-center justify-center py-20 text-slate-400">
 			<Icon icon="solar:restart-bold" class="h-10 w-10 animate-spin text-blue-600" />
@@ -478,8 +658,45 @@
 	{:else}
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
 			{#each filteredItems as item (item.id)}
-				<FeedItem {item} onAction={(/** @type {any} */ act, /** @type {any} */ val) => handleAction(item.id, act, val)} />
+				<FeedItem
+					{item}
+					swipeToRead={activeTab === 'UNREAD'}
+					onAction={(/** @type {any} */ act, /** @type {any} */ val) => handleAction(item.id, act, val)}
+				/>
 			{/each}
 		</div>
 	{/if}
+		</div>
+		{/key}
+		</div>
+	</div>
 </div>
+
+<style>
+	.miniapp-tab-next {
+		animation: miniappTabNext 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	.miniapp-tab-prev {
+		animation: miniappTabPrev 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	@keyframes miniappTabNext {
+		from {
+			opacity: 0.25;
+			transform: translate3d(64px, 0, 0);
+		}
+		to {
+			opacity: 1;
+			transform: translate3d(0, 0, 0);
+		}
+	}
+	@keyframes miniappTabPrev {
+		from {
+			opacity: 0.25;
+			transform: translate3d(-64px, 0, 0);
+		}
+		to {
+			opacity: 1;
+			transform: translate3d(0, 0, 0);
+		}
+	}
+</style>

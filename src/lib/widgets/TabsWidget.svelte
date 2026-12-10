@@ -8,6 +8,7 @@
 	 */
 	import Icon from '@iconify/svelte';
 	import { sanitizeHtml } from '$lib/utils/sanitizeHtml';
+	import { swipe } from '$lib/actions/swipe';
 
 	export interface TabWidgetItem {
 		label: string;
@@ -26,6 +27,11 @@
 	} = $props();
 
 	let activeIndex = $state(0);
+	let slideDir = $state<1 | -1>(1);
+	let dragOffsetX = $state(0);
+	let touchStartX = 0;
+	let touchStartY = 0;
+	let trackingDrag = false;
 
 	const validItems = $derived(
 		(items || []).filter((item) => Boolean(item && item.label))
@@ -34,12 +40,47 @@
 	const currentItem = $derived(validItems[activeIndex] || validItems[0] || null);
 	const safeContent = $derived(currentItem ? sanitizeHtml(currentItem.content || '') : '');
 
+	function selectTab(nextIdx: number) {
+		if (nextIdx === activeIndex || nextIdx < 0 || nextIdx >= validItems.length) return;
+		slideDir = nextIdx > activeIndex ? 1 : -1;
+		activeIndex = nextIdx;
+	}
+
 	function goPrev() {
-		if (activeIndex > 0) activeIndex -= 1;
+		if (activeIndex > 0) {
+			slideDir = -1;
+			activeIndex -= 1;
+		}
 	}
 
 	function goNext() {
-		if (activeIndex < validItems.length - 1) activeIndex += 1;
+		if (activeIndex < validItems.length - 1) {
+			slideDir = 1;
+			activeIndex += 1;
+		}
+	}
+
+	function handleBodyTouchStart(e: TouchEvent) {
+		if (e.touches.length !== 1) return;
+		trackingDrag = true;
+		touchStartX = e.touches[0].clientX;
+		touchStartY = e.touches[0].clientY;
+	}
+
+	function handleBodyTouchMove(e: TouchEvent) {
+		if (!trackingDrag || e.touches.length !== 1) return;
+		const dx = e.touches[0].clientX - touchStartX;
+		const dy = e.touches[0].clientY - touchStartY;
+		if (Math.abs(dx) > Math.abs(dy) * 1.3 && Math.abs(dx) > 8) {
+			// 경계 탭(첫/마지막)에서는 저항감을 더 크게 줌
+			const atEdge = (dx > 0 && activeIndex === 0) || (dx < 0 && activeIndex >= validItems.length - 1);
+			dragOffsetX = Math.max(-110, Math.min(110, dx * (atEdge ? 0.2 : 0.65)));
+		}
+	}
+
+	function handleBodyTouchEnd() {
+		trackingDrag = false;
+		dragOffsetX = 0;
 	}
 </script>
 
@@ -66,7 +107,7 @@
 			{#each validItems as tab, idx (`${tab.label}-${idx}`)}
 				<button
 					type="button"
-					onclick={() => (activeIndex = idx)}
+					onclick={() => selectTab(idx)}
 					class="inline-flex shrink-0 items-center gap-1.5 rounded-t-xl border-b-2 px-3.5 py-2 text-xs font-black transition {idx === activeIndex
 						? 'border-blue-600 bg-white text-blue-700'
 						: 'border-transparent text-slate-500 hover:bg-white/60 hover:text-slate-800'}"
@@ -92,9 +133,32 @@
 			{/each}
 		</div>
 
-		<!-- 활성 탭 본문 -->
-		<div class="prose prose-sm prose-slate max-w-none p-4 leading-relaxed text-slate-700 sm:p-5">
-			{@html safeContent}
+		<!-- 활성 탭 본문 (좌우 스와이프 + 방향성 슬라이드 애니메이션 지원) -->
+		<div
+			role="tabpanel"
+			tabindex="0"
+			use:swipe={{ onSwipeLeft: goNext, onSwipeRight: goPrev }}
+			ontouchstart={handleBodyTouchStart}
+			ontouchmove={handleBodyTouchMove}
+			ontouchend={handleBodyTouchEnd}
+			ontouchcancel={handleBodyTouchEnd}
+			class="relative overflow-hidden"
+		>
+			<div
+				style={dragOffsetX !== 0
+					? `transform: translate3d(${dragOffsetX}px, 0, 0);`
+					: 'transform: translate3d(0, 0, 0); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);'}
+			>
+				{#key activeIndex}
+					<div
+						class="prose prose-sm prose-slate max-w-none p-4 leading-relaxed text-slate-700 sm:p-5 {slideDir > 0
+							? 'tab-slide-next'
+							: 'tab-slide-prev'}"
+					>
+						{@html safeContent}
+					</div>
+				{/key}
+			</div>
 		</div>
 
 		<!-- 단계별 모드일 때 이전/다음 네비게이션 -->
@@ -125,3 +189,32 @@
 		{/if}
 	</section>
 {/if}
+
+<style>
+	.tab-slide-next {
+		animation: tabSlideNext 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	.tab-slide-prev {
+		animation: tabSlidePrev 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	@keyframes tabSlideNext {
+		0% {
+			opacity: 0;
+			transform: translate3d(35%, 0, 0);
+		}
+		100% {
+			opacity: 1;
+			transform: translate3d(0, 0, 0);
+		}
+	}
+	@keyframes tabSlidePrev {
+		0% {
+			opacity: 0;
+			transform: translate3d(-35%, 0, 0);
+		}
+		100% {
+			opacity: 1;
+			transform: translate3d(0, 0, 0);
+		}
+	}
+</style>
