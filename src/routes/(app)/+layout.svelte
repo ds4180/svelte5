@@ -31,6 +31,8 @@
 	import { getRankMeta } from '$lib/config/rank';
 	import DynamicSidebar from '$lib/components/Nav/DynamicSidebar.svelte';
 	import SmartIcon from '$lib/components/SmartIcon.svelte';
+	import PullToRefreshIndicator from '$lib/components/PullToRefreshIndicator.svelte';
+	import { PullToRefreshController } from '$lib/runes/pullToRefresh.svelte';
 	import Icon from '@iconify/svelte';
 
 	// 📌 Root 및 상위 레이아웃에서 전달받은 데이터(메뉴 트리 등)와 자식 컴포넌트(실제 페이지)
@@ -156,49 +158,13 @@
 		window.location.reload();
 	}
 
-	// 🔄 [소프트 새로고침 & 2단계 당겨서 새로고침 (Pull-to-Refresh)]
-	const PTR_SOFT_THRESHOLD = 130;
-	const PTR_SOFT_RELEASE = 90;
-	const PTR_HARD_THRESHOLD = 230;
-	const PTR_HARD_RELEASE = 185;
-	const PTR_MAX_DISTANCE = 300;
-	const PTR_DEADZONE = 16;
-	const PTR_REFRESH_MIN_MS = 720;
-	const PTR_CANCEL_DURATION_MS = 1500;
-	const PTR_FADE_DURATION_MS = 1050;
-
+	// 🔄 [소프트 새로고침 & 2단계 Pull-to-Refresh 컨트롤러]
 	/** @type {HTMLElement | undefined} */
 	let mainEl = $state();
 	let isSoftRefreshing = $state(false);
-	let ptrDistance = $state(0);
-	/** @type {'idle' | 'pulling' | 'ready' | 'hard_ready' | 'refreshing' | 'canceling'} */
-	let ptrState = $state('idle');
-	let ptrAnimating = $state(false);
-
-	let ptrTracking = $state(false);
-	let ptrStartX = 0;
-	let ptrStartY = 0;
-	/** @type {ReturnType<typeof setTimeout> | null} */
-	let ptrResetTimer = null;
 	/** @type {ReturnType<typeof setTimeout> | null} */
 	let refreshPressTimer = null;
 	let refreshLongPressed = false;
-
-	const ptrProgress = $derived(Math.min(1, ptrDistance / PTR_SOFT_THRESHOLD));
-	const ptrHardProgress = $derived(
-		Math.max(0, Math.min(1, (ptrDistance - PTR_SOFT_THRESHOLD) / (PTR_HARD_THRESHOLD - PTR_SOFT_THRESHOLD)))
-	);
-
-	function finishPtrAnimation(delayMs = PTR_CANCEL_DURATION_MS) {
-		if (ptrResetTimer) clearTimeout(ptrResetTimer);
-		ptrDistance = 0;
-		ptrAnimating = true;
-		ptrResetTimer = setTimeout(() => {
-			ptrState = 'idle';
-			ptrAnimating = false;
-			ptrResetTimer = null;
-		}, delayMs);
-	}
 
 	async function handleSoftRefresh() {
 		if (isSoftRefreshing) return;
@@ -218,155 +184,15 @@
 		}
 	}
 
-	/** @param {EventTarget | null} target */
-	function isPtrBlockedTarget(target) {
-		if (!(target instanceof Element)) return false;
-		if (
-			target.closest(
-				'input, textarea, select, [contenteditable="true"], .ProseMirror, canvas, [data-no-ptr], [role="dialog"], [data-portal-root], .modal-open'
-			)
-		) {
-			return true;
-		}
-		return false;
-	}
-
-	/** @param {TouchEvent} e */
-	function handleMainTouchStart(e) {
-		if (!mainEl || ptrState === 'refreshing' || e.touches.length !== 1) return;
-		if (isLeftOpen && isMobile) return;
-		if (isRightOpen || isUserMenuOpen || isWsMenuOpen) return;
-		if (mainEl.scrollTop > 2) return;
-		if (isPtrBlockedTarget(e.target)) return;
-
-		if (ptrResetTimer) {
-			clearTimeout(ptrResetTimer);
-			ptrResetTimer = null;
-		}
-		ptrAnimating = false;
-		ptrTracking = true;
-		ptrStartX = e.touches[0].clientX;
-		ptrStartY = e.touches[0].clientY;
-	}
-
-	/** @param {TouchEvent} e */
-	function handleMainTouchMove(e) {
-		if (!ptrTracking || !mainEl || e.touches.length !== 1) return;
-		if (mainEl.scrollTop > 2) {
-			ptrTracking = false;
-			if (ptrDistance > 0) {
-				ptrState = 'canceling';
-				finishPtrAnimation();
-			} else {
-				ptrState = 'idle';
-			}
-			return;
-		}
-
-		const dx = e.touches[0].clientX - ptrStartX;
-		const dy = e.touches[0].clientY - ptrStartY;
-
-		// 이미 당기기 시작한 상태(ptrDistance > 0)에서는 손가락을 위로 살짝 올려도 손을 떼기 전까지 취소하지 않음
-		if (dy <= 0) {
-			if (ptrDistance > 0) {
-				if (e.cancelable) e.preventDefault();
-				ptrDistance = 0;
-				ptrState = 'pulling';
-			} else {
-				ptrTracking = false;
-				ptrState = 'idle';
-			}
-			return;
-		}
-
-		if (ptrDistance <= 16 && Math.abs(dx) * 1.4 > dy) {
-			ptrTracking = false;
-			if (ptrDistance > 0) {
-				ptrState = 'canceling';
-				finishPtrAnimation();
-			} else {
-				ptrState = 'idle';
-			}
-			return;
-		}
-
-		if (dy < PTR_DEADZONE) return;
-
-		if (e.cancelable) e.preventDefault();
-
-		// 밴드(BAND) 스타일 고무줄 감쇠 곡선: 많이 당길수록 저항감이 커짐
-		const raw = dy - PTR_DEADZONE;
-		const damped = Math.min(PTR_MAX_DISTANCE, Math.round(PTR_MAX_DISTANCE * (1 - Math.exp(-raw / PTR_MAX_DISTANCE))));
-		ptrDistance = damped;
-
-		// 히스테리시스: 진입 임계치보다 해제 임계치를 낮춰 살짝 위로 올라가도 바로 취소되지 않게 보호
-		if (ptrState === 'hard_ready') {
-			if (damped < PTR_HARD_RELEASE) {
-				ptrState = damped >= PTR_SOFT_RELEASE ? 'ready' : 'pulling';
-			}
-		} else if (ptrState === 'ready') {
-			if (damped >= PTR_HARD_THRESHOLD) {
-				ptrState = 'hard_ready';
-			} else if (damped < PTR_SOFT_RELEASE) {
-				ptrState = 'pulling';
-			}
-		} else {
-			if (damped >= PTR_HARD_THRESHOLD) {
-				ptrState = 'hard_ready';
-			} else if (damped >= PTR_SOFT_THRESHOLD) {
-				ptrState = 'ready';
-			} else {
-				ptrState = 'pulling';
-			}
-		}
-	}
-
-	async function handleMainTouchEnd() {
-		if (!ptrTracking) return;
-		ptrTracking = false;
-
-		if (ptrState === 'hard_ready') {
-			ptrState = 'refreshing';
-			ptrDistance = 64;
-			await handleHardRefresh();
-			return;
-		}
-
-		if (ptrState === 'ready') {
-			ptrState = 'refreshing';
-			ptrDistance = 60;
-			const startedAt = Date.now();
-			await handleSoftRefresh();
-			const elapsed = Date.now() - startedAt;
-			if (elapsed < PTR_REFRESH_MIN_MS) {
-				await new Promise((r) => setTimeout(r, PTR_REFRESH_MIN_MS - elapsed));
-			}
-			finishPtrAnimation();
-			return;
-		}
-
-		// 임계치 미달: 탄성 복귀 취소 애니메이션
-		if (ptrDistance > 0) {
-			ptrState = 'canceling';
-			finishPtrAnimation();
-		} else {
-			ptrState = 'idle';
-		}
-	}
+	const ptr = new PullToRefreshController({
+		isBlocked: () => (isLeftOpen && isMobile) || isRightOpen || isUserMenuOpen || isWsMenuOpen,
+		onSoftRefresh: handleSoftRefresh,
+		onHardRefresh: handleHardRefresh
+	});
 
 	$effect(() => {
-		const el = mainEl;
-		if (!el) return;
-		el.addEventListener('touchstart', handleMainTouchStart, { passive: true });
-		el.addEventListener('touchmove', handleMainTouchMove, { passive: false });
-		el.addEventListener('touchend', handleMainTouchEnd, { passive: true });
-		el.addEventListener('touchcancel', handleMainTouchEnd, { passive: true });
-		return () => {
-			el.removeEventListener('touchstart', handleMainTouchStart);
-			el.removeEventListener('touchmove', handleMainTouchMove);
-			el.removeEventListener('touchend', handleMainTouchEnd);
-			el.removeEventListener('touchcancel', handleMainTouchEnd);
-		};
+		if (!mainEl) return;
+		return ptr.attach(mainEl);
 	});
 
 	/** @param {PointerEvent} e */
@@ -1066,93 +892,11 @@
                    {isMounted ? 'transition-all duration-500' : 'transition-none'}
                    {isMobile && isLeftOpen ? 'overflow-hidden pointer-events-none' : 'overflow-y-auto overflow-x-auto'}"
 		>
-			{#if ptrState !== 'idle'}
-				<div
-					class="pointer-events-none sticky top-0 z-[500] h-0 w-full overflow-visible print:hidden"
-				>
-					<div
-						class="flex w-full justify-center pt-3"
-						style="
-							opacity: {ptrDistance > 0 ? Math.min(1, 0.25 + ptrProgress * 0.75) : 0};
-							transform: translate3d(0, {ptrDistance > 0 ? Math.max(0, Math.min(18, ptrDistance * 0.25 - 4)) : -14}px, 0) scale({ptrState === 'ready' || ptrState === 'hard_ready' ? 1.05 : ptrDistance > 0 ? 0.92 + ptrProgress * 0.08 : 0.85});
-							transition: {ptrTracking ? 'none' : `transform ${PTR_CANCEL_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${PTR_FADE_DURATION_MS}ms ease`};
-						"
-					>
-						<div
-							class="flex h-10 items-center gap-2.5 rounded-full border px-4 text-xs font-black shadow-lg backdrop-blur-md transition-colors duration-200 {
-								ptrState === 'hard_ready'
-									? 'border-rose-400 bg-rose-600 text-white shadow-rose-500/30'
-									: ptrState === 'ready' || ptrState === 'refreshing'
-										? 'border-blue-400 bg-blue-600 text-white shadow-blue-500/25'
-										: 'border-slate-200 bg-white/95 text-slate-700'
-							}"
-						>
-							<!-- 원형 진행 링 + 회전 화살표/스피너 -->
-							<div class="relative flex h-5 w-5 items-center justify-center">
-								<svg class="h-5 w-5 -rotate-90" viewBox="0 0 24 24">
-									<circle
-										cx="12"
-										cy="12"
-										r="9"
-										fill="none"
-										stroke="currentColor"
-										stroke-opacity="0.2"
-										stroke-width="2.5"
-									/>
-									<circle
-										cx="12"
-										cy="12"
-										r="9"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2.5"
-										stroke-linecap="round"
-										stroke-dasharray="56.55"
-										stroke-dashoffset={ptrState === 'refreshing'
-											? 14
-											: 56.55 * (1 - (ptrState === 'hard_ready' ? 1 : ptrProgress))}
-										class={ptrState === 'refreshing' ? 'origin-center animate-spin' : ''}
-									/>
-								</svg>
-								{#if ptrState !== 'refreshing'}
-									<Icon
-										icon={ptrState === 'hard_ready' ? 'ph:lightning-fill' : 'ph:arrow-down-bold'}
-										class="absolute h-2.5 w-2.5"
-										style="transform: rotate({ptrState === 'ready' ? 180 : ptrState === 'hard_ready' ? 0 : Math.round(ptrProgress * 180)}deg); transition: transform 160ms ease;"
-									/>
-								{/if}
-							</div>
-
-							<div class="flex flex-col leading-tight">
-								<span>
-									{#if ptrState === 'refreshing'}
-										새로고침 중...
-									{:else if ptrState === 'hard_ready'}
-										놓으면 캐시 초기화 · 강제 새로고침
-									{:else if ptrState === 'ready'}
-										놓으면 새로고침
-									{:else if ptrState === 'canceling'}
-										취소됨
-									{:else}
-										아래로 당겨서 새로고침
-									{/if}
-								</span>
-								{#if ptrState === 'ready' && ptrHardProgress > 0.15}
-									<span class="text-[9px] font-bold text-blue-100">
-										계속 당기면 강제 새로고침 ({Math.round(ptrHardProgress * 100)}%)
-									</span>
-								{/if}
-							</div>
-						</div>
-					</div>
-				</div>
-			{/if}
+			<PullToRefreshIndicator {ptr} />
 
 			<div
 				class="mx-auto min-h-full w-full max-w-[1700px] shrink-0 p-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:p-6 sm:pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:p-8 md:pb-12 lg:p-10 lg:pb-16 min-w-0 print:max-w-none print:p-0"
-				style={ptrDistance > 0 || ptrAnimating
-					? `transform: translate3d(0, ${ptrDistance}px, 0); transition: ${ptrTracking ? 'none' : `transform ${PTR_CANCEL_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`}; will-change: transform;`
-					: undefined}
+				style={ptr.wrapperStyle}
 			>
 				{@render children?.()}
 			</div>

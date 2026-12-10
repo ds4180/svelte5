@@ -33,6 +33,20 @@
 	let startY = 0;
 	let horizontalLocked = false;
 	const SWIPE_READ_THRESHOLD = 84;
+	const SWIPE_MAX_DRAG = 180;
+	const SWIPE_EXIT_X = 320;
+	const SWIPE_EXIT_DELAY_MS = 180;
+	/** @type {ReturnType<typeof setTimeout> | null} */
+	let dismissTimer = null;
+
+	$effect(() => {
+		return () => {
+			if (dismissTimer) {
+				clearTimeout(dismissTimer);
+				dismissTimer = null;
+			}
+		};
+	});
 
 	/** @param {TouchEvent} e */
 	function handleCardTouchStart(e) {
@@ -62,7 +76,7 @@
 		}
 
 		if (horizontalLocked) {
-			dragX = Math.max(0, Math.min(180, dx));
+			dragX = Math.max(0, Math.min(SWIPE_MAX_DRAG, dx));
 		}
 	}
 
@@ -71,10 +85,12 @@
 		dragging = false;
 		if (dragX >= SWIPE_READ_THRESHOLD) {
 			dismissed = true;
-			dragX = 320;
-			setTimeout(() => {
+			dragX = SWIPE_EXIT_X;
+			if (dismissTimer) clearTimeout(dismissTimer);
+			dismissTimer = setTimeout(() => {
+				dismissTimer = null;
 				onAction('swipe_read', item.status);
-			}, 180);
+			}, SWIPE_EXIT_DELAY_MS);
 		} else {
 			dragX = 0;
 		}

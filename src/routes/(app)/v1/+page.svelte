@@ -129,10 +129,11 @@
 	function scrollCarouselTo(el, index) {
 		if (!el) return;
 		const target = /** @type {HTMLElement | undefined} */ (el.children[index]);
-		if (target) {
-			el.scrollTo({ left: target.offsetLeft - 8, behavior: 'smooth' });
-		}
+		target?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
 	}
+
+	const DRIVER_CAROUSEL_COUNT = 2;
+	const ADMIN_CAROUSEL_COUNT = 3;
 
 	const DAYOFF_TYPE_LABELS = /** @type {Record<string, string>} */ ({
 		ANNUAL: '연차',
@@ -691,7 +692,7 @@
 			</div>
 			</div>
 			<div class="mt-2 flex items-center justify-center gap-1.5 lg:hidden" aria-label="브리핑 카드 페이지 표시">
-				{#each [0, 1] as dotIdx (dotIdx)}
+				{#each Array.from({ length: DRIVER_CAROUSEL_COUNT }, (_, i) => i) as dotIdx (dotIdx)}
 					<button
 						type="button"
 						onclick={() => scrollCarouselTo(driverCarouselEl, dotIdx)}
@@ -887,7 +888,7 @@
 			</div>
 			</div>
 			<div class="mt-2 flex items-center justify-center gap-1.5 lg:hidden" aria-label="관제 차트 페이지 표시">
-				{#each [0, 1, 2] as dotIdx (dotIdx)}
+				{#each Array.from({ length: ADMIN_CAROUSEL_COUNT }, (_, i) => i) as dotIdx (dotIdx)}
 					<button
 						type="button"
 						onclick={() => scrollCarouselTo(adminCarouselEl, dotIdx)}

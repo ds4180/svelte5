@@ -23,7 +23,7 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import { toLocalISOString } from '$lib/utils';
 	import { formatApiError } from '$lib/utils/error';
-	import { swipe } from '$lib/actions/swipe';
+	import { swipe, getSwipeDragStyle, getTabDirection } from '$lib/actions/swipe';
 
 	// 📝 새 메모 작성 상태
 	let memoTitle = $state('');
@@ -38,13 +38,18 @@
 	let tabSlideDir = $state(/** @type {1 | -1} */ (1));
 	let tabDragX = $state(0);
 	let tabDragging = $state(false);
-	let tabStartX = 0;
-	let tabStartY = 0;
-	let tabAxisLocked = false;
 	/** @type {{ id: any, label: string, prevStatus: string, prevIsDone: boolean } | null} */
 	let lastReadUndo = $state(null);
 	/** @type {ReturnType<typeof setTimeout> | null} */
 	let undoTimer = null;
+
+	/** @type {Record<string, Record<string, any>>} */
+	const SWIPE_READ_PAYLOAD_BY_CATEGORY = {
+		INSTRUCTION: { status: 'CONFIRMED' },
+		MEMO: { is_done: true },
+		ALARM: { is_done: true }
+	};
+	const UNDO_BANNER_TIMEOUT_MS = 6000;
 
 	/** @param {any} item */
 	function isUnreadItem(item) {
@@ -56,61 +61,18 @@
 
 	/** @param {string} nextTab */
 	function selectMiniappTab(nextTab) {
-		const curIdx = MINIAPP_TAB_ORDER.indexOf(activeTab);
-		const nextIdx = MINIAPP_TAB_ORDER.indexOf(nextTab);
-		if (curIdx !== -1 && nextIdx !== -1 && nextIdx !== curIdx) {
-			tabSlideDir = nextIdx > curIdx ? 1 : -1;
-		}
+		tabSlideDir = getTabDirection(MINIAPP_TAB_ORDER, activeTab, nextTab);
 		activeTab = nextTab;
 	}
 
 	/** @param {-1 | 1} dir */
 	function stepMiniappTab(dir) {
 		const idx = MINIAPP_TAB_ORDER.indexOf(activeTab);
-		if (idx === -1) return;
 		const nextIdx = idx + dir;
-		if (nextIdx >= 0 && nextIdx < MINIAPP_TAB_ORDER.length) {
+		if (idx !== -1 && nextIdx >= 0 && nextIdx < MINIAPP_TAB_ORDER.length) {
 			tabSlideDir = dir;
 			activeTab = MINIAPP_TAB_ORDER[nextIdx];
 		}
-	}
-
-	/** @param {TouchEvent} e */
-	function handleMiniappTabTouchStart(e) {
-		if (activeTab === 'UNREAD' || e.touches.length !== 1) return;
-		if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"], canvas, [data-no-swipe]')) return;
-		tabDragging = true;
-		tabAxisLocked = false;
-		tabStartX = e.touches[0].clientX;
-		tabStartY = e.touches[0].clientY;
-	}
-
-	/** @param {TouchEvent} e */
-	function handleMiniappTabTouchMove(e) {
-		if (!tabDragging || e.touches.length !== 1) return;
-		const dx = e.touches[0].clientX - tabStartX;
-		const dy = e.touches[0].clientY - tabStartY;
-		if (!tabAxisLocked) {
-			if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
-				tabDragging = false;
-				tabDragX = 0;
-				return;
-			}
-			if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-				tabAxisLocked = true;
-			}
-		}
-		if (tabAxisLocked) {
-			const curIdx = MINIAPP_TAB_ORDER.indexOf(activeTab);
-			const atEdge = (dx > 0 && curIdx <= 0) || (dx < 0 && curIdx >= MINIAPP_TAB_ORDER.length - 1);
-			tabDragX = Math.max(-110, Math.min(110, dx * (atEdge ? 0.2 : 0.65)));
-		}
-	}
-
-	function handleMiniappTabTouchEnd() {
-		tabDragging = false;
-		tabDragX = 0;
-		tabAxisLocked = false;
 	}
 
 	async function undoSwipeRead() {
@@ -216,12 +178,7 @@
 			const prevStatus = String(targetItem?.status || 'PENDING');
 			const prevIsDone = Boolean(targetItem?.is_done);
 			const category = String(targetItem?.category || targetItem?.type || '');
-			const nextUpdate =
-				category === 'INSTRUCTION'
-					? { status: 'CONFIRMED' }
-					: category === 'MEMO' || category === 'ALARM'
-						? { is_done: true }
-						: { status: 'READ' };
+			const nextUpdate = SWIPE_READ_PAYLOAD_BY_CATEGORY[category] || { status: 'READ' };
 			await miniappStore.updateItem(id, nextUpdate);
 			lastReadUndo = {
 				id,
@@ -233,7 +190,7 @@
 			undoTimer = setTimeout(() => {
 				lastReadUndo = null;
 				undoTimer = null;
-			}, 6000);
+			}, UNDO_BANNER_TIMEOUT_MS);
 		} else if (action === 'status') {
 			await miniappStore.updateItem(id, { status: value });
 		} else if (action === 'toggle_done') {
@@ -627,20 +584,22 @@
 	<div
 		role="region"
 		aria-label="미니앱 피드 목록"
-		use:swipe={{ enabled: activeTab !== 'UNREAD', onSwipeLeft: () => stepMiniappTab(1), onSwipeRight: () => stepMiniappTab(-1) }}
-		ontouchstart={handleMiniappTabTouchStart}
-		ontouchmove={handleMiniappTabTouchMove}
-		ontouchend={handleMiniappTabTouchEnd}
-		ontouchcancel={handleMiniappTabTouchEnd}
+		use:swipe={{
+			enabled: activeTab !== 'UNREAD',
+			onSwipeLeft: () => stepMiniappTab(1),
+			onSwipeRight: () => stepMiniappTab(-1),
+			atStart: activeTab === MINIAPP_TAB_ORDER[0],
+			atEnd: activeTab === MINIAPP_TAB_ORDER[MINIAPP_TAB_ORDER.length - 1],
+			onDrag: (x, active) => {
+				tabDragX = x;
+				tabDragging = active;
+			}
+		}}
 		class="overflow-hidden"
 	>
-		<div
-			style={tabDragX !== 0
-				? `transform: translate3d(${tabDragX}px, 0, 0);`
-				: 'transform: translate3d(0, 0, 0); transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);'}
-		>
+		<div style={getSwipeDragStyle(tabDragX, tabDragging)}>
 		{#key activeTab}
-		<div class={tabSlideDir > 0 ? 'miniapp-tab-next' : 'miniapp-tab-prev'}>
+		<div class={tabSlideDir > 0 ? 'swipe-tab-next' : 'swipe-tab-prev'}>
 	{#if miniappStore.loading}
 		<div class="flex flex-col items-center justify-center py-20 text-slate-400">
 			<Icon icon="solar:restart-bold" class="h-10 w-10 animate-spin text-blue-600" />
@@ -671,32 +630,3 @@
 		</div>
 	</div>
 </div>
-
-<style>
-	.miniapp-tab-next {
-		animation: miniappTabNext 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-	}
-	.miniapp-tab-prev {
-		animation: miniappTabPrev 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-	}
-	@keyframes miniappTabNext {
-		from {
-			opacity: 0.25;
-			transform: translate3d(64px, 0, 0);
-		}
-		to {
-			opacity: 1;
-			transform: translate3d(0, 0, 0);
-		}
-	}
-	@keyframes miniappTabPrev {
-		from {
-			opacity: 0.25;
-			transform: translate3d(-64px, 0, 0);
-		}
-		to {
-			opacity: 1;
-			transform: translate3d(0, 0, 0);
-		}
-	}
-</style>
