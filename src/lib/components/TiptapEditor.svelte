@@ -39,13 +39,19 @@
 	import { env } from '$env/dynamic/public';
 	import { getAuthContext } from '$lib/runes/auth.svelte';
 	import { toast } from '$lib/runes/toast.svelte';
-	import { portal } from '$lib/actions/portal';
-	import { getSecureMediaUrl } from '$lib/config/media';
-	import { registerPendingPrivateAsset, uploadFiles } from '$lib/services/mediaService';
+	import { uploadFiles } from '$lib/services/mediaService';
 	import { formatApiError } from '$lib/utils/error';
-	import ImageUploader from '$lib/components/ImageUploader.svelte';
 	import PersonalMediaPickerModal from '$lib/components/PersonalMediaPickerModal.svelte';
-	import Icon from '@iconify/svelte';
+	import TiptapHtmlSourcePanel from '$lib/components/tiptap/TiptapHtmlSourcePanel.svelte';
+	import TiptapUploadModal from '$lib/components/tiptap/TiptapUploadModal.svelte';
+	import {
+		escapeEditorHtml,
+		buildMediaInsertHtml,
+		formatHtmlForSource,
+		computeEditorTextStats,
+		replaceAllTextInHtml,
+		copyTextToClipboard
+	} from '$lib/components/tiptap/editorHelpers';
 
 	const PUBLIC_SERVER_URL = env.PUBLIC_SERVER_URL || '';
 	const auth = getAuthContext();
@@ -474,7 +480,7 @@
 	const insertDetails = () => {
 		const title = window.prompt('접기/펼치기 제목을 입력하세요:', '상세 안내 보기');
 		if (!title) return;
-		editor?.chain().focus().insertContent(`<details data-tiptap-details="true" open="open"><summary>${escapeHtml(title)}</summary><div class="details-content"><p>세부 내용을 입력하세요.</p></div></details>`).run();
+		editor?.chain().focus().insertContent(`<details data-tiptap-details="true" open="open"><summary>${escapeEditorHtml(title)}</summary><div class="details-content"><p>세부 내용을 입력하세요.</p></div></details>`).run();
 	};
 
 	function openNewChartModal() {
@@ -591,70 +597,8 @@
 		activeBlockModal = null;
 	}
 
-	const escapeHtml = (str: unknown): string =>
-		String(str || '').replace(
-			/[&<>"']/g,
-			(ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] ?? ch)
-		);
-
 	async function handleEditorUpload(newAssets: any) {
-		const assets = Array.isArray(newAssets)
-			? newAssets
-			: Array.isArray(newAssets?.assets)
-				? newAssets.assets
-				: Array.isArray(newAssets?.data)
-					? newAssets.data
-					: newAssets
-						? [newAssets]
-						: [];
-		if (assets.length === 0) return;
-
-		const htmlParts = [];
-		for (const asset of assets) {
-			if (asset?.id) {
-				registerPendingPrivateAsset(asset.id);
-			}
-			const url =
-				getSecureMediaUrl(PUBLIC_SERVER_URL, asset) ||
-				(asset?.id ? `${PUBLIC_SERVER_URL.replace(/\/+$/, '')}/media/serve/${asset.id}` : '');
-			if (!url) continue;
-
-			const name = asset.original_name || asset.meta_info?.original_name || '첨부파일';
-			const safeUrl = escapeHtml(url);
-			const safeName = escapeHtml(name);
-			const isImage = asset.category === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
-			const isPdf = asset.mime_type === 'application/pdf' || /\.pdf$/i.test(name);
-			const isVideo =
-				asset.category === 'video' ||
-				(asset.mime_type || '').startsWith('video/') ||
-				/\.(mp4|webm|mov|m4v|ogg)$/i.test(name);
-			const isText =
-				(asset.mime_type || '').startsWith('text/plain') ||
-				(asset.mime_type || '').startsWith('text/csv') ||
-				/\.(txt|csv|md|log|json)$/i.test(name);
-			const downloadUrl = url.includes('?') ? `${url}&download=1` : `${url}?download=1`;
-			const safeDownloadUrl = escapeHtml(downloadUrl);
-
-			if (isImage) {
-				htmlParts.push(`<p><img src="${safeUrl}" alt="${safeName}" /></p>`);
-			} else if (isPdf) {
-				htmlParts.push(
-					`<p>📄 <strong>${safeName}</strong> — <a href="${safeUrl}" data-pdf-preview="${safeUrl}" data-pdf-title="${safeName}">미리보기</a> · <a href="${safeDownloadUrl}" download="${safeName}">다운로드</a></p>`
-				);
-			} else if (isVideo) {
-				htmlParts.push(
-					`<p>🎬 <strong>${safeName}</strong> — <a href="${safeUrl}" data-video-preview="${safeUrl}" data-video-title="${safeName}">미리보기</a> · <a href="${safeDownloadUrl}" download="${safeName}">다운로드</a></p>`
-				);
-			} else if (isText) {
-				htmlParts.push(
-					`<p>📝 <strong>${safeName}</strong> — <a href="${safeUrl}" data-text-preview="${safeUrl}" data-text-title="${safeName}">미리보기</a> · <a href="${safeDownloadUrl}" download="${safeName}">다운로드</a></p>`
-				);
-			} else {
-				htmlParts.push(
-					`<p>📎 <strong>${safeName}</strong> — <a href="${safeUrl}" target="_blank" rel="noopener noreferrer">미리보기</a> · <a href="${safeDownloadUrl}" download="${safeName}">다운로드</a></p>`
-				);
-			}
-		}
+		const { htmlParts } = buildMediaInsertHtml(newAssets, PUBLIC_SERVER_URL);
 
 		showUploadModal = false;
 		await tick();
@@ -681,14 +625,6 @@
 			console.error('[Tiptap] 업로드 파일 본문 삽입 실패:', err);
 			toast.error('본문 삽입 중 오류가 발생했습니다.');
 		}
-	}
-
-	function formatHtmlForSource(raw: string) {
-		if (!raw) return '';
-		return String(raw)
-			.replace(/(<\/(?:p|h[1-6]|div|ul|ol|li|blockquote|pre|table|thead|tbody|tr|details|hr)>)/gi, '$1\n')
-			.replace(/\n{3,}/g, '\n\n')
-			.trim();
 	}
 
 	function toggleHtmlSource() {
@@ -729,18 +665,7 @@
 			return;
 		}
 		try {
-			if (navigator?.clipboard?.writeText) {
-				await navigator.clipboard.writeText(rawHtml);
-			} else {
-				const ta = document.createElement('textarea');
-				ta.value = rawHtml;
-				ta.style.position = 'fixed';
-				ta.style.opacity = '0';
-				document.body.appendChild(ta);
-				ta.select();
-				document.execCommand('copy');
-				document.body.removeChild(ta);
-			}
+			await copyTextToClipboard(rawHtml);
 			toast.success('본문 HTML이 클립보드에 복사되었습니다.');
 		} catch (err) {
 			console.error('[Tiptap] HTML 복사 실패:', err);
@@ -769,34 +694,11 @@
 	}
 
 	// 📊 실시간 글자 수 · 단어 수 · 예상 읽기 시간 상태
-	const textStats = $derived.by(() => {
-		const plain = String(content || '')
-			.replace(/<[^>]+>/g, ' ')
-			.replace(/&nbsp;/g, ' ')
-			.replace(/\s+/g, ' ')
-			.trim();
-		const charsWithSpace = plain.length;
-		const charsNoSpace = plain.replace(/\s+/g, '').length;
-		const words = plain ? plain.split(/\s+/).length : 0;
-		const readMinutes = Math.max(1, Math.ceil(charsNoSpace / 450));
-		return { charsWithSpace, charsNoSpace, words, readMinutes };
-	});
+	const textStats = $derived(computeEditorTextStats(content || ''));
 
 	function handleReplaceAllInEditor(findText: string, replaceText: string): number {
 		if (!editor || !findText) return 0;
-		const html = editor.getHTML();
-		let count = 0;
-		const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-		const re = new RegExp(escaped, 'g');
-		const nextHtml = html
-			.split(/(<[^>]+>)/g)
-			.map((part) => {
-				if (part.startsWith('<')) return part;
-				const matches = part.match(re);
-				if (matches) count += matches.length;
-				return part.replace(re, replaceText);
-			})
-			.join('');
+		const { nextHtml, count } = replaceAllTextInHtml(editor.getHTML(), findText, replaceText);
 		if (count > 0) {
 			editor.commands.setContent(nextHtml, { emitUpdate: true });
 		}
@@ -897,46 +799,12 @@
 	</div>
 
 	{#if showHtmlSource}
-		<div class="flex flex-1 flex-col bg-slate-950 rounded-b-2xl overflow-hidden">
-			<div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-300">
-				<div class="flex items-center gap-2">
-					<span class="inline-flex items-center gap-1 rounded-md bg-blue-600/20 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-300">
-						&lt;/&gt; HTML 소스
-					</span>
-					<span class="text-[11px] text-slate-400">{htmlSourceDraft.length.toLocaleString()}자</span>
-				</div>
-				<div class="flex items-center gap-1.5">
-					<button
-						type="button"
-						onclick={copyHtmlSource}
-						class="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition hover:bg-slate-700"
-					>
-						<Icon icon="ph:copy-bold" class="h-3.5 w-3.5" />
-						<span>HTML 복사</span>
-					</button>
-					<button
-						type="button"
-						onclick={cancelHtmlSource}
-						class="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-300 transition hover:bg-slate-700"
-					>
-						취소
-					</button>
-					<button
-						type="button"
-						onclick={applyHtmlSource}
-						class="rounded-lg bg-blue-600 px-3 py-1 text-[11px] font-black text-white transition hover:bg-blue-500"
-					>
-						에디터에 적용
-					</button>
-				</div>
-			</div>
-			<textarea
-				bind:value={htmlSourceDraft}
-				spellcheck="false"
-				class="min-h-[420px] w-full flex-1 resize-y bg-slate-950 p-4 font-mono text-xs leading-relaxed text-emerald-300 outline-none selection:bg-blue-600/40"
-				placeholder="<p>HTML 소스를 확인하거나 직접 수정할 수 있습니다.</p>"
-			></textarea>
-		</div>
+		<TiptapHtmlSourcePanel
+			bind:draft={htmlSourceDraft}
+			onCopy={copyHtmlSource}
+			onCancel={cancelHtmlSource}
+			onApply={applyHtmlSource}
+		/>
 	{/if}
 
 	{#if !isMounted}
@@ -982,41 +850,12 @@
 	onSubmit={handleSaveWidget}
 />
 
-{#if showUploadModal}
-	<div
-		use:portal
-		class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-		role="dialog"
-		aria-modal="true"
-		aria-label="파일 및 이미지 업로드"
-	>
-		<div class="w-full max-w-lg rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-2xl">
-			<div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-				<div>
-					<h3 class="text-base font-black text-slate-900">파일 · 이미지 업로드</h3>
-					<p class="text-xs text-slate-500">
-						PC 업로드 또는 내 파일함(/USERS)에서 선택할 수 있으며, 글 저장 시 {slug ? `PAGES/${slug}` : '공용 영역'}으로 자동 배포됩니다.
-					</p>
-				</div>
-				<button
-					type="button"
-					onclick={() => (showUploadModal = false)}
-					class="flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-					aria-label="닫기"
-				>
-					<Icon icon="ph:x-bold" class="h-4 w-4" />
-				</button>
-			</div>
-
-			<ImageUploader
-				app_id="personal_vault"
-				access_level="PRIVATE"
-				sub_path={userSubPath}
-				onUpload={handleEditorUpload}
-			/>
-		</div>
-	</div>
-{/if}
+<TiptapUploadModal
+	bind:open={showUploadModal}
+	{slug}
+	{userSubPath}
+	onUpload={handleEditorUpload}
+/>
 
 <TiptapBlockModals
 	bind:activeBlockModal

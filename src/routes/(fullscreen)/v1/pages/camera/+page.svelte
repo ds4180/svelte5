@@ -30,6 +30,9 @@
 		exitCameraFullscreenIfAuto,
 		toggleCameraFullscreen
 	} from '$lib/utils/fullscreen';
+	import { RESOLUTION_PRESETS, createShutterAudioPlayer } from './cameraConfig';
+	import CameraSettingsModal from './components/CameraSettingsModal.svelte';
+	import CameraPhotoModal from './components/CameraPhotoModal.svelte';
 	import Icon from '@iconify/svelte';
 
 	// 사용자 인증 상태 (내 파일함 USERS/{id}/WEBCAM 경로 결정)
@@ -98,13 +101,7 @@
 
 	// 해상도 프리셋 ('4k' | 'fhd' | 'hd' | 'sd')
 	let selectedResolution = $state('fhd');
-	/** @type {Record<string, { label: string, width: number, height: number }>} */
-	const resolutionPresets = {
-		'4k': { label: '4K UHD (2160p)', width: 3840, height: 2160 },
-		'fhd': { label: 'Full HD (1080p)', width: 1920, height: 1080 },
-		'hd': { label: 'HD (720p)', width: 1280, height: 720 },
-		'sd': { label: 'SD (480p)', width: 640, height: 480 }
-	};
+	const resolutionPresets = RESOLUTION_PRESETS;
 
 	// 뷰파인더 맞춤 모드 ('cover' | 'contain')
 	let fitMode = $state('cover');
@@ -173,42 +170,10 @@
 	// ============================================================================
 	// 3. 오디오 셔터음 및 햅틱 진동
 	// ============================================================================
-	let audioCtx = /** @type {AudioContext | null} */ (null);
+	const shutterAudio = createShutterAudioPlayer();
 
 	function playShutterAudio() {
-		if (!shutterSound) return;
-		try {
-			const AudioClass = window.AudioContext || (/** @type {any} */ (window)).webkitAudioContext;
-			if (!audioCtx || audioCtx.state === 'closed') audioCtx = new AudioClass();
-			if (audioCtx.state === 'suspended') audioCtx.resume();
-
-			const t = audioCtx.currentTime;
-			const osc1 = audioCtx.createOscillator();
-			const osc2 = audioCtx.createOscillator();
-			const gain = audioCtx.createGain();
-
-			osc1.type = 'triangle';
-			osc1.frequency.setValueAtTime(1400, t);
-			osc1.frequency.exponentialRampToValueAtTime(300, t + 0.05);
-
-			osc2.type = 'sine';
-			osc2.frequency.setValueAtTime(800, t + 0.04);
-			osc2.frequency.exponentialRampToValueAtTime(200, t + 0.1);
-
-			gain.gain.setValueAtTime(0.4, t);
-			gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-
-			osc1.connect(gain);
-			osc2.connect(gain);
-			gain.connect(audioCtx.destination);
-
-			osc1.start(t);
-			osc2.start(t + 0.04);
-			osc1.stop(t + 0.05);
-			osc2.stop(t + 0.12);
-		} catch (e) {
-			console.warn('셔터 사운드 오류:', e);
-		}
+		shutterAudio.play(shutterSound);
 	}
 
 	/**
@@ -523,19 +488,7 @@
 	}
 
 	function playShutterBeep() {
-		try {
-			const AudioClass = window.AudioContext || (/** @type {any} */ (window)).webkitAudioContext;
-			if (!audioCtx) audioCtx = new AudioClass();
-			const osc = audioCtx.createOscillator();
-			const gain = audioCtx.createGain();
-			osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-			gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-			gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
-			osc.connect(gain);
-			gain.connect(audioCtx.destination);
-			osc.start();
-			osc.stop(audioCtx.currentTime + 0.1);
-		} catch {}
+		shutterAudio.playBeep();
 	}
 
 	function executeCapture() {
@@ -796,6 +749,7 @@
 			window.removeEventListener('jeju:offline-synced', handleOfflineSynced);
 		}
 		exitCameraFullscreenIfAuto();
+		shutterAudio.close();
 		stopCamera();
 	});
 </script>
@@ -1138,248 +1092,31 @@
 		</div>
 	</footer>
 
-	<!-- ----------------------------------------------------------------- -->
-	<!-- 🎛️ 풀옵션 세부 설정 모달 (웹페이지 업로드 옵션 & 히스토리 추가) -->
-	<!-- ----------------------------------------------------------------- -->
-	{#if showSettingsPanel}
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div
-			class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 p-4 pb-12 backdrop-blur-md"
-			onclick={(e) => { if (e.target === e.currentTarget) showSettingsPanel = false; }}
-		>
-			<div class="w-full max-w-sm rounded-3xl border border-white/20 bg-slate-900 p-5 shadow-2xl space-y-4 max-h-[84dvh] overflow-y-auto">
-				<!-- 헤더 -->
-				<div class="flex items-center justify-between border-b border-white/10 pb-3">
-					<h4 class="text-base font-black text-white flex items-center gap-2">
-						<Icon icon="ph:camera-gear-fill" class="text-blue-400 text-xl" />
-						카메라 풀옵션 설정
-					</h4>
-					<button
-						onclick={() => (showSettingsPanel = false)}
-						class="btn btn-sm btn-circle btn-ghost text-slate-400 hover:text-white"
-					>
-						✕
-					</button>
-				</div>
+	<CameraSettingsModal
+		open={showSettingsPanel}
+		user={auth.user}
+		{selectedResolution}
+		{fitMode}
+		{autoUpload}
+		{autoSave}
+		{shutterSound}
+		{uploadedHistory}
+		onClose={() => (showSettingsPanel = false)}
+		onChangeFitMode={(mode) => (fitMode = mode)}
+		onChangeAutoUpload={(v) => (autoUpload = v)}
+		onChangeAutoSave={(v) => (autoSave = v)}
+		onChangeShutterSound={(v) => (shutterSound = v)}
+		onSelectResolution={onSelectResolution}
+		onCopyPath={copyToClipboard}
+	/>
 
-				<!-- 1. 화질 해상도 -->
-				<div>
-					<span class="text-xs font-bold text-slate-400 block mb-2 uppercase">1. 화질 해상도 선택</span>
-					<div class="grid grid-cols-2 gap-2">
-						{#each Object.entries(resolutionPresets) as [key, val]}
-							<button
-								onclick={() => onSelectResolution(key)}
-								class="rounded-xl p-2.5 text-left border transition {selectedResolution === key ? 'bg-blue-600 text-white border-blue-400' : 'bg-white/5 text-slate-300 border-white/10'}"
-							>
-								<div class="font-black text-xs">{val.label}</div>
-								<div class="text-[10px] opacity-70 font-mono">{val.width} x {val.height}</div>
-							</button>
-						{/each}
-					</div>
-				</div>
-
-				<!-- 2. 화면 맞춤 모드 (Cover vs Contain) -->
-				<div>
-					<span class="text-xs font-bold text-slate-400 block mb-2 uppercase">2. 화면 맞춤 (Fit Mode)</span>
-					<div class="grid grid-cols-2 gap-2">
-						<button
-							onclick={() => (fitMode = 'cover')}
-							class="rounded-xl py-2.5 text-xs font-black transition border {fitMode === 'cover' ? 'bg-emerald-600 text-white border-emerald-400' : 'bg-white/5 text-slate-300 border-white/10'}"
-						>
-							꽉 채움 (Cover)
-						</button>
-						<button
-							onclick={() => (fitMode = 'contain')}
-							class="rounded-xl py-2.5 text-xs font-black transition border {fitMode === 'contain' ? 'bg-emerald-600 text-white border-emerald-400' : 'bg-white/5 text-slate-300 border-white/10'}"
-						>
-							원본 전체 (Contain)
-						</button>
-					</div>
-				</div>
-
-				<!-- 3. 컬러 필터 (원본 고정 disabled 처리 - 추후 활성화 가능) -->
-				<div class="opacity-70">
-					<div class="flex items-center justify-between mb-2">
-						<span class="text-xs font-bold text-slate-400 uppercase">3. 실시간 컬러 필터</span>
-						<span class="text-[10px] text-slate-500 font-bold bg-white/5 px-2 py-0.5 rounded-md">비활성화됨 (원본 고정)</span>
-					</div>
-					<div class="flex flex-wrap gap-1.5">
-						{#each [
-							{ key: 'none', label: '원본 (기본)' },
-							{ key: 'vivid', label: '선명' },
-							{ key: 'mono', label: '흑백' },
-							{ key: 'sepia', label: '세피아' },
-							{ key: 'night', label: '야간' }
-						] as f}
-							<button
-								disabled
-								class="rounded-xl px-3 py-1.5 text-xs font-bold border cursor-not-allowed transition {f.key === 'none' ? 'bg-purple-900/50 text-purple-200 border-purple-500/50' : 'bg-white/5 text-slate-600 border-white/5'}"
-								title="필터는 현재 원본으로 고정되어 있습니다."
-							>
-								{f.label}
-							</button>
-						{/each}
-					</div>
-				</div>
-
-				<!-- 4. 내 파일함 업로드 & 저장 & 사운드 스위치 -->
-				<div class="space-y-3 pt-3 border-t border-white/10">
-					<span class="text-xs font-bold text-slate-400 block uppercase">4. 저장 및 내 파일함 연동 옵션</span>
-					
-					<!-- 내 파일함 자동 업로드 스위치 -->
-					<div class="flex items-center justify-between rounded-xl bg-sky-950/40 border border-sky-500/30 p-2.5">
-						<div class="flex items-center gap-2">
-							<Icon icon="ph:cloud-arrow-up-fill" class="text-lg text-sky-400" />
-							<div>
-								<div class="text-xs font-black text-white">촬영 즉시 내 파일함(WEBCAM)으로 업로드</div>
-								<div class="text-[10px] text-sky-200/70">
-									{#if auth.user}
-										보관 경로: USERS/{auth.user.id}/WEBCAM ({auth.user.username})
-									{:else}
-										<span class="text-rose-400 font-bold">⚠️ 로그인 필요 (비로그인 상태)</span>
-									{/if}
-								</div>
-							</div>
-						</div>
-						<input type="checkbox" bind:checked={autoUpload} class="toggle toggle-info toggle-sm" />
-					</div>
-
-					<!-- 스마트폰 기기 자동 저장 스위치 -->
-					<div class="flex items-center justify-between rounded-xl bg-white/5 border border-white/10 p-2.5">
-						<div class="flex items-center gap-2">
-							<Icon icon="ph:download-simple-bold" class="text-lg text-emerald-400" />
-							<div>
-								<div class="text-xs font-black text-white">스마트폰에 자동 다운로드</div>
-								<div class="text-[10px] text-slate-400">촬영 즉시 기기 갤러리에 파일 저장</div>
-							</div>
-						</div>
-						<input type="checkbox" bind:checked={autoSave} class="toggle toggle-success toggle-sm" />
-					</div>
-
-					<!-- 셔터 사운드 -->
-					<div class="flex items-center justify-between rounded-xl bg-white/5 border border-white/10 p-2.5">
-						<div class="flex items-center gap-2">
-							<Icon icon="ph:speaker-high-bold" class="text-lg text-amber-400" />
-							<div>
-								<div class="text-xs font-black text-white">찰칵 셔터 사운드</div>
-								<div class="text-[10px] text-slate-400">Web Audio API 칩셋 합성음</div>
-							</div>
-						</div>
-						<input type="checkbox" bind:checked={shutterSound} class="toggle toggle-warning toggle-sm" />
-					</div>
-				</div>
-
-				<!-- 5. 최근 내 파일함 업로드 이력 -->
-				{#if uploadedHistory.length > 0}
-					<div class="pt-3 border-t border-white/10">
-						<span class="text-xs font-bold text-sky-400 block mb-2 uppercase">📁 최근 내 파일함 업로드 이력 ({uploadedHistory.length})</span>
-						<div class="space-y-1.5 max-h-32 overflow-y-auto pr-1">
-							{#each uploadedHistory as up}
-								<div class="flex items-center justify-between rounded-lg bg-black/40 border border-white/10 p-2 text-[11px]">
-									<div class="flex items-center gap-2 truncate">
-										<img src={up.thumbUrl} alt="Thumb" class="h-7 w-7 rounded object-cover shrink-0" />
-										<div class="truncate">
-											<div class="font-bold text-white truncate">{up.name}</div>
-											<div class="text-[9px] text-slate-400 font-mono truncate">{up.serverPath}</div>
-										</div>
-									</div>
-									<button
-										onclick={() => copyToClipboard(up.serverPath, '내 파일함 경로')}
-										class="rounded bg-sky-600 px-2 py-1 text-[10px] font-black text-white hover:bg-sky-500 shrink-0 ml-2"
-									>
-										복사
-									</button>
-								</div>
-							{/each}
-						</div>
-					</div>
-				{/if}
-
-				<button
-					onclick={() => (showSettingsPanel = false)}
-					class="w-full rounded-2xl bg-white py-3 text-xs font-black text-black hover:bg-slate-200 active:scale-95 transition mt-2"
-				>
-					확인 및 닫기
-				</button>
-			</div>
-		</div>
-	{/if}
-
-	<!-- ----------------------------------------------------------------- -->
-	<!-- 🖼️ 촬영 사진 전체화면 확대 모달 (내 파일함 업로드 버튼 완비) -->
-	<!-- ----------------------------------------------------------------- -->
-	{#if selectedPhotoModal}
-		{@const currentPhoto = capturedGallery.find((p) => p.url === selectedPhotoModal)}
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div
-			class="fixed inset-0 z-[10001] flex flex-col items-center justify-center bg-black/95 p-4 pb-12 backdrop-blur-md"
-			onclick={(e) => { if (e.target === e.currentTarget) selectedPhotoModal = null; }}
-		>
-			<button
-				onclick={() => (selectedPhotoModal = null)}
-				class="absolute top-4 right-4 btn btn-circle btn-ghost btn-md text-white text-xl"
-			>
-				✕
-			</button>
-
-			<div class="relative max-h-[70vh] max-w-full overflow-hidden rounded-3xl border border-white/20 shadow-2xl">
-				<img src={selectedPhotoModal} alt="Preview" class="max-h-[65vh] w-auto object-contain" />
-				{#if currentPhoto?.uploaded}
-					<div class="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-sky-600/90 px-3 py-1 text-xs font-black text-white shadow-md backdrop-blur-xs">
-						<Icon icon="ph:check-circle-fill" class="text-sm" />
-						내 파일함 저장 완료
-					</div>
-				{/if}
-			</div>
-
-			<!-- 하단 액션 버튼들 (기기 저장 & 내 파일함 업로드) -->
-			<div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-				<!-- 1. 스마트폰 기기 저장 -->
-				<a
-					href={selectedPhotoModal}
-					download={currentPhoto?.fileName || "jeju_camera_download.jpg"}
-					class="btn btn-sm rounded-xl bg-slate-800 text-white font-black hover:bg-slate-700 border border-white/20"
-				>
-					<Icon icon="ph:download-simple-bold" class="text-base" />
-					스마트폰 저장
-				</a>
-
-				<!-- 2. 내 파일함으로 업로드 버튼 -->
-				{#if currentPhoto?.uploaded}
-					<button
-						onclick={() => copyToClipboard(currentPhoto.serverUrl || '', '내 파일함 경로')}
-						class="btn btn-sm rounded-xl bg-sky-600 text-white font-black hover:bg-sky-500 shadow-md"
-					>
-						<Icon icon="ph:copy-bold" class="text-base" />
-						파일함 경로 복사
-					</button>
-				{:else}
-					<button
-						onclick={() => uploadPhotoToServer(selectedPhotoModal, currentPhoto?.fileName)}
-						disabled={isUploading}
-						class="btn btn-sm rounded-xl bg-blue-600 text-white font-black hover:bg-blue-500 shadow-md disabled:opacity-50"
-					>
-						{#if isUploading}
-							<span class="loading loading-spinner loading-xs"></span>
-							업로드 중...
-						{:else}
-							<Icon icon="ph:cloud-arrow-up-fill" class="text-base" />
-							내 파일함에 업로드
-						{/if}
-					</button>
-				{/if}
-
-				<!-- 3. 모달 닫기 -->
-				<button
-					onclick={() => (selectedPhotoModal = null)}
-					class="btn btn-sm btn-ghost rounded-xl text-slate-300 hover:text-white"
-				>
-					닫기
-				</button>
-			</div>
-		</div>
-	{/if}
+	<CameraPhotoModal
+		selectedPhotoUrl={selectedPhotoModal}
+		{capturedGallery}
+		{isUploading}
+		onClose={() => (selectedPhotoModal = null)}
+		onUpload={uploadPhotoToServer}
+		onCopyPath={copyToClipboard}
+	/>
 
 </div>
