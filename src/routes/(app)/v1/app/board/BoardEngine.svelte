@@ -79,12 +79,12 @@
 	let sort = $state('latest');
 
 	// --- [데이터 상태] ---
-	let appInfo = $state(initialData?.app_info || null);
-	let posts = $state(initialData?.posts || []);
-	let board = $state(initialData?.board || null);
-	let post = $state(initialData?.post || null);
-	let bindings = $state(initialData?.bindings || []);
-	let total = $state(initialData?.total || 0);
+	let appInfo = $state(untrack(() => initialData?.app_info || null));
+	let posts = $state(untrack(() => initialData?.posts || []));
+	let board = $state(untrack(() => initialData?.board || null));
+	let post = $state(untrack(() => initialData?.post || null));
+	let bindings = $state(untrack(() => initialData?.bindings || []));
+	let total = $state(untrack(() => initialData?.total || 0));
 	let isLoading = $state(false);
 	let errorMessage = $state('');
 	let boardCategories = $derived(getBoardCategories(board?.options));
@@ -340,7 +340,7 @@
 	});
 
 	// 🔄 슬러그 변경 감지 (Svelte 5 클라이언트 라우팅 대응)
-	let currentSlug = $state(slug);
+	let currentSlug = $state(untrack(() => slug));
 	$effect(() => {
 		if (slug !== currentSlug) {
 			untrack(() => {
@@ -828,7 +828,7 @@
 			</header>
 
 			<!-- 📄 MAIN CONTENT AREA -->
-			<main class="animate-fade-in">
+			<section class="animate-fade-in">
 				{#if mode === 'list'}
 					<div class="flex flex-col gap-4">
 						<!-- 카테고리 & 관리자 상태 필터 바 -->
@@ -1480,7 +1480,7 @@
 										>
 											{#each board.fields_def as field (field.key)}
 												<div class={field.type === 'textarea' ? 'md:col-span-2' : ''}>
-													<label class="mb-1.5 block text-xs font-bold text-slate-700">
+													<label for="board-field-{field.key}" class="mb-1.5 block text-xs font-bold text-slate-700">
 														{field.label}
 														{#if field.required}
 															<span class="text-rose-500">*</span>
@@ -1488,18 +1488,21 @@
 													</label>
 													{#if field.type === 'number'}
 														<input
+															id="board-field-{field.key}"
 															type="number"
 															bind:value={editForm.extra_data[field.key]}
 															class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold transition focus:border-blue-600 focus:outline-none"
 														/>
 													{:else if field.type === 'date'}
 														<input
+															id="board-field-{field.key}"
 															type="date"
 															bind:value={editForm.extra_data[field.key]}
 															class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold transition focus:border-blue-600 focus:outline-none"
 														/>
 													{:else if field.type === 'textarea'}
 														<textarea
+															id="board-field-{field.key}"
 															rows="3"
 															bind:value={editForm.extra_data[field.key]}
 															placeholder={field.placeholder || ''}
@@ -1508,6 +1511,7 @@
 													{:else if field.type === 'checkbox'}
 														<label class="flex cursor-pointer items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700">
 															<input
+																id="board-field-{field.key}"
 																type="checkbox"
 																bind:checked={editForm.extra_data[field.key]}
 																class="h-4 w-4 rounded"
@@ -1516,6 +1520,7 @@
 														</label>
 													{:else if field.type === 'select'}
 														<select
+															id="board-field-{field.key}"
 															bind:value={editForm.extra_data[field.key]}
 															class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold transition focus:border-blue-600 focus:outline-none"
 														>
@@ -1530,6 +1535,7 @@
 														</select>
 													{:else}
 														<input
+															id="board-field-{field.key}"
 															type="text"
 															bind:value={editForm.extra_data[field.key]}
 															placeholder={field.placeholder || ''}
@@ -1580,7 +1586,7 @@
 						</div>
 					{/if}
 				{/if}
-			</main>
+			</section>
 		{/if}
 	</div>
 </div>

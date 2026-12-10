@@ -145,3 +145,67 @@ export function getFooterTemplateMeta(id: unknown): FooterTemplateMeta | null {
 	if (!isFooterTemplateId(id)) return null;
 	return PAGE_FOOTER_TEMPLATES.find((t) => t.id === id) || null;
 }
+
+export interface PageCustomOption {
+	key: string;
+	value: string;
+}
+
+/**
+ * 저장된 page.options(JSONB)에서 푸터 템플릿·레거시 슬러그·커스텀 속성 목록을 정규화해 추출
+ */
+export function parsePageFooterOptions(rawOpts: Record<string, any> | null | undefined): {
+	footerTemplate: string;
+	footerSlug: string;
+	customOptions: PageCustomOption[];
+} {
+	const opts = rawOpts && typeof rawOpts === 'object' ? rawOpts : {};
+	const footerTemplate = isFooterTemplateId(opts.footer_template) ? opts.footer_template : '';
+	const footerSlug = typeof opts.footer_slug === 'string' ? opts.footer_slug : '';
+	const customOptions = Object.entries(opts)
+		.filter(([k]) => k !== 'footer_slug' && k !== 'footer_template')
+		.map(([key, v]) => ({ key, value: v === null || v === undefined ? '' : String(v) }));
+	return { footerTemplate, footerSlug, customOptions };
+}
+
+/**
+ * 편집 폼의 푸터 템플릿·커스텀 속성 배열을 저장용 options(JSONB) 객체로 직렬화
+ */
+export function buildPageFooterOptions(params: {
+	footerTemplate?: string;
+	footerSlug?: string;
+	customOptions?: PageCustomOption[];
+}): Record<string, any> {
+	const out: Record<string, any> = {};
+	if (params.footerTemplate && isFooterTemplateId(params.footerTemplate)) {
+		out.footer_template = params.footerTemplate;
+	} else if (params.footerSlug?.trim()) {
+		out.footer_slug = params.footerSlug.trim();
+	}
+	for (const item of params.customOptions || []) {
+		const k = (item.key || '').trim();
+		if (k && k !== 'footer_slug' && k !== 'footer_template') {
+			out[k] = item.value;
+		}
+	}
+	return out;
+}
+
+/**
+ * 선택한 푸터 템플릿의 권장 치환 키 중 누락된 항목만 기존 배열에 추가
+ */
+export function fillTemplateOptionFields(
+	templateId: string,
+	list: PageCustomOption[]
+): PageCustomOption[] {
+	const meta = getFooterTemplateMeta(templateId);
+	if (!meta) return list;
+	const existing = new Set(list.map((item) => (item.key || '').trim()).filter(Boolean));
+	const next = [...list];
+	for (const field of meta.fields) {
+		if (!existing.has(field.key)) {
+			next.push({ key: field.key, value: '' });
+		}
+	}
+	return next;
+}

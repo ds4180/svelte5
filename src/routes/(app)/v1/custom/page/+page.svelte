@@ -4,6 +4,7 @@
 	 * @description [CUSTOM 앱] 페이지 엔진 사용자 화면 (초고속 SSR 렌더링)
 	 */
 	import Icon from '@iconify/svelte';
+	import { getSiteTitle } from '$lib/config/site';
 
 	let { data } = $props();
 	let pages = $derived(data.pages || []);
@@ -20,7 +21,7 @@
 </script>
 
 <svelte:head>
-	<title>공개 페이지 허브 | Jeju.live</title>
+	<title>{getSiteTitle('공개 페이지 허브')}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-7xl space-y-6 px-4 pt-6 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8">

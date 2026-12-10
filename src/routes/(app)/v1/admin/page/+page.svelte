@@ -14,7 +14,9 @@
 	import {
 		PAGE_FOOTER_TEMPLATES,
 		getFooterTemplateMeta,
-		isFooterTemplateId
+		parsePageFooterOptions,
+		buildPageFooterOptions,
+		fillTemplateOptionFields
 	} from '$lib/config/pageFooterTemplates';
 	import { toLocalISOString } from '$lib/utils';
 	import { env } from '$env/dynamic/public';
@@ -71,16 +73,7 @@
 	 * @param {Array<{ key: string; value: string }>} list
 	 */
 	function fillTemplateFields(templateId, list) {
-		const meta = getFooterTemplateMeta(templateId);
-		if (!meta) return list;
-		const existingKeys = new Set(list.map((item) => (item.key || '').trim()).filter(Boolean));
-		const next = [...list];
-		for (const field of meta.fields) {
-			if (!existingKeys.has(field.key)) {
-				next.push({ key: field.key, value: '' });
-			}
-		}
-		return next;
+		return fillTemplateOptionFields(templateId, list);
 	}
 
 	function addCreateCustomOption() {
@@ -117,17 +110,11 @@
 				serverUrl: PUBLIC_SERVER_URL
 			});
 
-			/** @type {Record<string, any>} */
-			const createOptions = {};
-			if (createForm.footer_template && isFooterTemplateId(createForm.footer_template)) {
-				createOptions.footer_template = createForm.footer_template;
-			} else if (createForm.footer_slug && createForm.footer_slug.trim()) {
-				createOptions.footer_slug = createForm.footer_slug.trim();
-			}
-			for (const opt of createForm.customOptions || []) {
-				const k = (opt.key || '').trim();
-				if (k && k !== 'footer_slug' && k !== 'footer_template') createOptions[k] = opt.value;
-			}
+			const createOptions = buildPageFooterOptions({
+				footerTemplate: createForm.footer_template,
+				footerSlug: createForm.footer_slug,
+				customOptions: createForm.customOptions
+			});
 
 			await api.adminCreatePage({
 				title: createForm.title.trim(),
@@ -199,12 +186,7 @@
 	function openMetaModal(page) {
 		selectedPage = page;
 
-		const rawOpts = page.options && typeof page.options === 'object' ? page.options : {};
-		const footerTemplate = isFooterTemplateId(rawOpts.footer_template) ? rawOpts.footer_template : '';
-		const footerSlug = typeof rawOpts.footer_slug === 'string' ? rawOpts.footer_slug : '';
-		const customOpts = Object.entries(rawOpts)
-			.filter(([k]) => k !== 'footer_slug' && k !== 'footer_template')
-			.map(([k, v]) => ({ key: k, value: v === null || v === undefined ? '' : String(v) }));
+		const parsed = parsePageFooterOptions(page.options);
 
 		metaForm = {
 			id: page.id,
@@ -216,9 +198,9 @@
 			expired_at: page.expired_at ? toLocalISOString(page.expired_at) : '',
 			min_rank: page.min_rank || 0,
 			is_active: page.is_active ?? true,
-			footer_template: footerTemplate,
-			footer_slug: footerSlug,
-			customOptions: customOpts
+			footer_template: parsed.footerTemplate,
+			footer_slug: parsed.footerSlug,
+			customOptions: parsed.customOptions
 		};
 		showMetaModal = true;
 	}
@@ -245,18 +227,11 @@
 			if (!payload.expired_at) payload.expired_at = null;
 			if (!payload.redirect_url) payload.redirect_url = null;
 
-			/** @type {Record<string, any>} */
-			const nextOptions = {};
-			if (metaForm.footer_template && isFooterTemplateId(metaForm.footer_template)) {
-				nextOptions.footer_template = metaForm.footer_template;
-			} else if (metaForm.footer_slug && metaForm.footer_slug.trim()) {
-				nextOptions.footer_slug = metaForm.footer_slug.trim();
-			}
-			metaForm.customOptions.forEach((/** @type {{ key: string; value: any }} */ opt) => {
-				const k = (opt.key || '').trim();
-				if (k && k !== 'footer_slug' && k !== 'footer_template') nextOptions[k] = opt.value;
+			payload.options = buildPageFooterOptions({
+				footerTemplate: metaForm.footer_template,
+				footerSlug: metaForm.footer_slug,
+				customOptions: metaForm.customOptions
 			});
-			payload.options = nextOptions;
 
 			await api.adminUpdatePage(payload);
 			toast.success('페이지 설정이 업데이트되었습니다.');
@@ -283,7 +258,14 @@
 		}
 	}
 
-	onMount(loadData);
+	onMount(() => {
+		loadData();
+		const onPullRefresh = () => {
+			loadData();
+		};
+		window.addEventListener('app:pull-refresh', onPullRefresh);
+		return () => window.removeEventListener('app:pull-refresh', onPullRefresh);
+	});
 </script>
 
 <svelte:head>

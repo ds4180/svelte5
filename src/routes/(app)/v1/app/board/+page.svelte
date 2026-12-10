@@ -26,7 +26,14 @@
 		}
 	}
 
-	onMount(loadBoards);
+	onMount(() => {
+		loadBoards();
+		const onPullRefresh = () => {
+			loadBoards();
+		};
+		window.addEventListener('app:pull-refresh', onPullRefresh);
+		return () => window.removeEventListener('app:pull-refresh', onPullRefresh);
+	});
 
 	/** @param {string | undefined} layoutType */
 	function getLayoutLabel(layoutType) {
@@ -99,7 +106,7 @@
 	</header>
 
 	<!-- 게시판 카드 그리드 -->
-	<main>
+	<section aria-label="게시판 목록">
 		{#if loading}
 			<div class="flex h-64 flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-slate-200 bg-white p-8 text-center">
 				<div class="h-10 w-10 animate-spin rounded-full border-4 border-blue-600 border-t-transparent"></div>
@@ -163,5 +170,5 @@
 				{/each}
 			</div>
 		{/if}
-	</main>
+	</section>
 </div>

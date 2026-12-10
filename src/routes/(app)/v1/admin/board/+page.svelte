@@ -127,7 +127,14 @@
 		}
 	}
 
-	onMount(loadBoards);
+	onMount(() => {
+		loadBoards();
+		const onPullRefresh = () => {
+			loadBoards();
+		};
+		window.addEventListener('app:pull-refresh', onPullRefresh);
+		return () => window.removeEventListener('app:pull-refresh', onPullRefresh);
+	});
 
 	function resetForm() {
 		fieldsJsonMode = false;

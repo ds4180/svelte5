@@ -30,6 +30,7 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import { getRankMeta } from '$lib/config/rank';
 	import DynamicSidebar from '$lib/components/Nav/DynamicSidebar.svelte';
+	import MobileQuickNav from '$lib/components/Nav/MobileQuickNav.svelte';
 	import SmartIcon from '$lib/components/SmartIcon.svelte';
 	import PullToRefreshIndicator from '$lib/components/PullToRefreshIndicator.svelte';
 	import { PullToRefreshController } from '$lib/runes/pullToRefresh.svelte';
@@ -903,101 +904,15 @@
 		</main>
 	</div>
 
-	<!-- 📱 모바일 세로 모드 전용 하단 퀵 내비게이션 바 (레이아웃 셸 z-[1020]: 동적 폼 z-1010 위, use:portal z-9999 아래 간섭 방지) -->
-	<nav
-		class="fixed bottom-0 left-0 right-0 z-[1020] flex min-h-16 w-full items-center justify-around border-t-2 border-slate-200 bg-white/95 px-2 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom,0px))] backdrop-blur-md shadow-[0_-8px_24px_rgba(15,23,42,0.06)] md:hidden print:hidden"
-		aria-label="모바일 하단 퀵 메뉴"
-	>
-		<!-- 1. 홈 (대시보드) -->
-		<a
-			href="/v1"
-			onclick={() => {
-				isRightOpen = false;
-				if (isMobile) isLeftOpen = false;
-			}}
-			class="group flex flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-colors {isActive('/v1', true)
-				? 'text-blue-600 bg-blue-50/70'
-				: 'text-slate-500 hover:text-slate-900'}"
-		>
-			<Icon icon={isActive('/v1', true) ? 'ph:house-fill' : 'ph:house-bold'} class="h-5 w-5 transition-transform group-active:scale-90" />
-			<span class="mt-0.5 text-[10px] font-black tracking-tighter">홈</span>
-		</a>
-
-		<!-- 2. 전체 메뉴 (좌측 사이드바 토글) -->
-		<button
-			type="button"
-			onclick={() => {
-				isRightOpen = false;
-				toggleLeft();
-			}}
-			class="group flex flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-colors {isLeftOpen
-				? 'text-blue-600 bg-blue-50/70'
-				: 'text-slate-500 hover:text-slate-900'}"
-			aria-label="전체 메뉴 열기"
-		>
-			<Icon icon="ph:list-bold" class="h-5 w-5 transition-transform group-active:scale-90" />
-			<span class="mt-0.5 text-[10px] font-black tracking-tighter">메뉴</span>
-		</button>
-
-		<!-- 3. 핵심 업무: 배차/스케줄 바로가기 -->
-		<a
-			href={SHELL_ROUTES.schedule}
-			onclick={() => {
-				isRightOpen = false;
-				if (isMobile) isLeftOpen = false;
-			}}
-			class="group flex flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-colors {isActive(SHELL_ROUTES.schedule)
-				? 'text-blue-600 bg-blue-50/70'
-				: 'text-slate-500 hover:text-slate-900'}"
-		>
-			<Icon icon={isActive(SHELL_ROUTES.schedule) ? 'ph:calendar-check-fill' : 'ph:calendar-check-bold'} class="h-5 w-5 transition-transform group-active:scale-90" />
-			<span class="mt-0.5 text-[10px] font-black tracking-tighter">스케줄</span>
-		</a>
-
-		<!-- 4. 동적 폼 / 워크스페이스 (한번 더 누르면 닫힘 토글) -->
-		<button
-			type="button"
-			onclick={() => {
-				if (isMobile) isLeftOpen = false;
-				toggleRight();
-			}}
-			class="group relative flex flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-colors {isRightOpen
-				? 'text-blue-600 bg-blue-50/70'
-				: 'text-slate-500 hover:text-slate-900'}"
-			aria-label={isRightOpen ? '동적 폼 닫기' : '동적 폼 열기'}
-		>
-			<span class="relative flex items-center justify-center">
-				<Icon icon="ph:magic-wand-fill" class="h-5 w-5 transition-transform group-active:scale-90" />
-				{#if miniappStore.counts.TOTAL > 0}
-					<span class="pointer-events-none absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-black text-white shadow-xs">
-						{miniappStore.counts.TOTAL > 99 ? '99+' : miniappStore.counts.TOTAL}
-					</span>
-				{/if}
-			</span>
-			<span class="mt-0.5 text-[10px] font-black tracking-tighter">동적 폼</span>
-		</button>
-
-		<!-- 5. 내 정보 (프로필 바로가기) -->
-		<a
-			href={SHELL_ROUTES.profile}
-			onclick={() => {
-				isRightOpen = false;
-				if (isMobile) isLeftOpen = false;
-			}}
-			class="group flex flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-colors {isActive(SHELL_ROUTES.profile)
-				? 'text-blue-600 bg-blue-50/70'
-				: 'text-slate-500 hover:text-slate-900'}"
-		>
-			{#if auth.user}
-				<div class="flex h-5 w-5 items-center justify-center rounded-lg bg-slate-900 text-[10px] font-black text-white transition-transform group-active:scale-90">
-					{(auth.user.real_name || auth.user.username || '?')[0]}
-				</div>
-			{:else}
-				<Icon icon="ph:user-bold" class="h-5 w-5 transition-transform group-active:scale-90" />
-			{/if}
-			<span class="mt-0.5 text-[10px] font-black tracking-tighter">내 정보</span>
-		</a>
-	</nav>
+	<MobileQuickNav
+		user={auth.user}
+		{isMobile}
+		bind:isLeftOpen
+		bind:isRightOpen
+		{isActive}
+		onToggleLeft={toggleLeft}
+		onToggleRight={toggleRight}
+	/>
 </div>
 
 <!-- 🍱 동적 폼 (독립 컴포넌트: Scrim 포함) -->
