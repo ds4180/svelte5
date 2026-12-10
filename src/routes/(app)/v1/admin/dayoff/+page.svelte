@@ -330,7 +330,7 @@
 </svelte:head>
 
 <div
-	class="mx-auto max-w-7xl space-y-6 px-4 py-8 pb-24 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8 print:max-w-none print:space-y-4 print:p-0"
+	class="mx-auto max-w-7xl space-y-6 px-4 pt-8 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8 print:max-w-none print:space-y-4 print:p-0"
 >
 	<!-- 1. 헤더 & 액션 바 -->
 	<div

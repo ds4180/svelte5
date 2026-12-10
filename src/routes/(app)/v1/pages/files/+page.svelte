@@ -10,7 +10,7 @@
 	const auth = getAuthContext();
 </script>
 
-<div class="animate-fade-in space-y-8 font-['Outfit'] text-black pb-40">
+<div class="animate-fade-in space-y-8 font-['Outfit'] text-black">
 	<!-- 📄 Header: Files Identity -->
 	<header class="flex flex-col items-start justify-between gap-6 border-b-4 border-black pb-8 md:flex-row md:items-end">
 		<div>

@@ -280,7 +280,7 @@
 	<title>{getSiteTitle('백그라운드 태스크 및 스케줄 관제')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 md:p-8">
+<div class="mx-auto max-w-7xl space-y-6 px-4 pt-4 sm:px-6 sm:pt-6 md:px-8 md:pt-8">
 	<!-- 상단 통합 관리자 헤더 -->
 	<header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 		<div>

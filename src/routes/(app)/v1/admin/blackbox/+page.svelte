@@ -273,7 +273,7 @@
 </svelte:head>
 
 <div
-	class="mx-auto max-w-7xl space-y-5 overflow-x-hidden px-3 py-6 pb-24 font-['Noto_Sans_KR','Outfit'] sm:px-4 sm:py-8 md:space-y-8 md:px-6 lg:px-8"
+	class="mx-auto max-w-7xl space-y-5 overflow-x-hidden px-3 pt-6 font-['Noto_Sans_KR','Outfit'] sm:px-4 sm:pt-8 md:space-y-8 md:px-6 lg:px-8"
 >
 	<!-- 1. 표준 페이지 헤더 & 액션 바 -->
 	<div

@@ -96,7 +96,7 @@
 	<title>{getSiteTitle('블랙박스 비디오 관리')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-24 font-['Noto_Sans_KR','Outfit',sans-serif]">
+<div class="mx-auto max-w-4xl space-y-6 px-4 pt-6 font-['Noto_Sans_KR','Outfit',sans-serif]">
 	<!-- 상단 헤더 -->
 	<div class="flex flex-col justify-between gap-3 border-b-2 border-slate-900 pb-5 sm:flex-row sm:items-end">
 		<div>

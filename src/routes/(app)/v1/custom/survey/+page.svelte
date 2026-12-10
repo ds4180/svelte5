@@ -56,7 +56,7 @@
 	<title>{getSiteTitle('현장 조사·설문')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-6xl space-y-6 px-4 py-8 pb-24 sm:px-6 lg:px-8">
+<div class="mx-auto max-w-6xl space-y-6 px-4 pt-8 sm:px-6 lg:px-8">
 	<!-- 헤더 -->
 	<div
 		class="flex flex-col gap-4 border-b-2 border-slate-900 pb-6 sm:flex-row sm:items-end sm:justify-between"

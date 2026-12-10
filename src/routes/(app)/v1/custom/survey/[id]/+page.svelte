@@ -61,7 +61,7 @@
 	<title>{getSiteTitle(campaign?.title || '현장 조사 작성')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-4xl space-y-6 px-4 py-8 pb-24 sm:px-6">
+<div class="mx-auto max-w-4xl space-y-6 px-4 pt-8 sm:px-6">
 	<div class="flex items-center justify-between">
 		<a
 			href="/v1/custom/survey"

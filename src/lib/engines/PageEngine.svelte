@@ -19,6 +19,11 @@
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import SafeHtml from '$lib/components/SafeHtml.svelte';
 	import PageFooterView from '$lib/components/PageFooterView.svelte';
+	import {
+		PAGE_FOOTER_TEMPLATES,
+		getFooterTemplateMeta,
+		isFooterTemplateId
+	} from '$lib/config/pageFooterTemplates';
 	import PrintAssist from '$lib/components/PrintAssist.svelte';
 	import QrCodeCard from '$lib/components/qr/QrCodeCard.svelte';
 	import Icon from '@iconify/svelte';
@@ -97,52 +102,46 @@
 		published_at: toLocalISOString(),
 		expired_at: null as string | null,
 		redirect_url: '',
+		footer_template: '',
 		footer_slug: '',
 		customOptions: [] as Array<{ key: string; value: string }>
 	});
 
-	// 푸터 선택용 페이지 목록 (관리자 편집/작성 시 지연 로드)
-	let availableFooterPages = $state<PageItem[]>([]);
-	let loadedFooterPages = $state(false);
-
-	async function ensureFooterPagesLoaded() {
-		if (loadedFooterPages || !isAdmin) return;
-		loadedFooterPages = true;
-		try {
-			const list = await api.adminGetPages<PageItem[]>({ silent: true });
-			availableFooterPages = Array.isArray(list) ? list : [];
-		} catch {
-			availableFooterPages = [];
-		}
-	}
-
 	function buildEditOptions(): Record<string, any> {
 		const opts: Record<string, any> = {};
-		if (editForm.footer_slug?.trim()) {
+		if (editForm.footer_template && isFooterTemplateId(editForm.footer_template)) {
+			opts.footer_template = editForm.footer_template;
+		} else if (editForm.footer_slug?.trim()) {
 			opts.footer_slug = editForm.footer_slug.trim();
 		}
 		for (const item of editForm.customOptions || []) {
 			const k = (item.key || '').trim();
-			if (k && k !== 'footer_slug') {
+			if (k && k !== 'footer_slug' && k !== 'footer_template') {
 				opts[k] = item.value;
 			}
 		}
 		return opts;
 	}
 
+	function fillEditTemplateFields(templateId: string) {
+		const meta = getFooterTemplateMeta(templateId);
+		if (!meta) return;
+		const existing = new Set(editForm.customOptions.map((o) => (o.key || '').trim()).filter(Boolean));
+		const next = [...editForm.customOptions];
+		for (const field of meta.fields) {
+			if (!existing.has(field.key)) {
+				next.push({ key: field.key, value: '' });
+			}
+		}
+		editForm.customOptions = next;
+	}
+
+	const selectedEditTpl = $derived(getFooterTemplateMeta(editForm.footer_template));
+
 	const previewFooterPage = $derived.by(() => {
+		if (editForm.footer_template && isFooterTemplateId(editForm.footer_template)) return null;
 		const slug = (editForm.footer_slug || '').trim();
 		if (!slug || slug === editForm.slug) return null;
-		const matched = availableFooterPages.find((p) => p.slug === slug);
-		if (matched) {
-			return {
-				id: matched.id,
-				slug: matched.slug,
-				title: matched.title,
-				content: matched.content || '',
-				updated_at: matched.updated_at || null
-			};
-		}
 		if (page?.footer_page?.slug === slug) return page.footer_page;
 		return null;
 	});
@@ -225,18 +224,13 @@
 		}
 	});
 
-	$effect(() => {
-		if (mode !== 'view' && isAdmin) {
-			ensureFooterPagesLoaded();
-		}
-	});
-
 	function syncForm() {
 		if (!page) return;
 		const rawOpts = page.options && typeof page.options === 'object' ? page.options : {};
+		const footerTemplate = isFooterTemplateId(rawOpts.footer_template) ? rawOpts.footer_template : '';
 		const footerSlug = typeof rawOpts.footer_slug === 'string' ? rawOpts.footer_slug : '';
 		const customOpts = Object.entries(rawOpts)
-			.filter(([k]) => k !== 'footer_slug')
+			.filter(([k]) => k !== 'footer_slug' && k !== 'footer_template')
 			.map(([key, v]) => ({ key, value: v === null || v === undefined ? '' : String(v) }));
 		editForm = {
 			id: page.id,
@@ -250,6 +244,7 @@
 			published_at: page.published_at ? toLocalISOString(page.published_at) : toLocalISOString(),
 			expired_at: page.expired_at ? toLocalISOString(page.expired_at) : null,
 			redirect_url: page.redirect_url || '',
+			footer_template: footerTemplate,
 			footer_slug: footerSlug,
 			customOptions: customOpts
 		};
@@ -397,7 +392,7 @@
 	class="page-engine min-h-screen text-slate-900 selection:bg-blue-100 transition-colors duration-300 {mode !== 'view' ? 'bg-slate-50' : ''}"
 	style:background-color={mode === 'view' ? (page?.config?.bgColor || 'white') : undefined}
 >
-	<main class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 pb-28">
+	<main class="mx-auto max-w-5xl px-4 pt-8 sm:px-6 sm:pt-12">
 		{#if mode === 'view'}
 			<!-- 📄 PAGE VIEW (Body-Focused) -->
 			{#if page}
@@ -722,29 +717,45 @@
 							/>
 						</div>
 
-						<!-- 하단 Footer 연결 & JSONB 커스텀 속성 -->
+						<!-- 하단 Footer 템플릿 선택 & JSONB 커스텀 속성 -->
 						<div class="space-y-4 rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-4 sm:p-5">
 							<div class="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-end">
 								<div>
-									<label for="edit-footer-slug-select" class="mb-1.5 block text-xs font-black text-slate-700">
-										하단 Footer 페이지 연결 (예: footer01)
+									<label for="edit-footer-template-select" class="mb-1.5 block text-xs font-black text-slate-700">
+										하단 Footer 템플릿 선택 (고정 반응형)
 									</label>
 									<select
-										id="edit-footer-slug-select"
-										bind:value={editForm.footer_slug}
+										id="edit-footer-template-select"
+										bind:value={editForm.footer_template}
 										class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
 									>
 										<option value="">사용 안 함 (푸터 없음)</option>
-										{#each availableFooterPages.filter((p) => p.slug !== editForm.slug) as fp (fp.id)}
-											<option value={fp.slug}>/{fp.slug} — {fp.title}</option>
+										{#each PAGE_FOOTER_TEMPLATES as tpl (tpl.id)}
+											<option value={tpl.id}>{tpl.label}</option>
 										{/each}
 									</select>
 								</div>
-								<p class="text-[11px] font-medium leading-relaxed text-slate-500">
-									다른 페이지(예: <code class="font-mono font-bold text-slate-700">footer01</code>)를
-									하단 푸터로 붙입니다. 푸터 본문에 <code class="font-mono font-bold text-blue-600">{`{{키}}`}</code>를
-									넣으면 아래 JSONB 속성으로 자동 치환되고, 나머지 속성은 푸터 하단에 함께 표시됩니다.
-								</p>
+								<div class="space-y-1.5">
+									<p class="text-[11px] font-medium leading-relaxed text-slate-500">
+										{#if selectedEditTpl}
+											{selectedEditTpl.description}
+										{:else if editForm.footer_slug}
+											기존 페이지 연결(<code class="font-mono font-bold text-slate-700">/{editForm.footer_slug}</code>)이
+											유지 중입니다. 템플릿을 선택하면 고정 반응형 템플릿으로 전환됩니다.
+										{:else}
+											반응형이 보장된 3가지 고정 푸터 템플릿 중 하나를 선택하고 아래 JSONB 속성으로 값을 치환할 수 있습니다.
+										{/if}
+									</p>
+									{#if selectedEditTpl}
+										<button
+											type="button"
+											onclick={() => fillEditTemplateFields(selectedEditTpl.id)}
+											class="rounded-xl border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-black text-blue-700 transition hover:bg-blue-100"
+										>
+											+ 권장 치환 키 자동 채우기 ({selectedEditTpl.fields.map((f) => f.key).join(', ')})
+										</button>
+									{/if}
+								</div>
 							</div>
 
 							<div class="space-y-2.5 border-t border-slate-200 pt-3.5">

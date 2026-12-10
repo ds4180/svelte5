@@ -295,7 +295,7 @@
 </svelte:head>
 
 <div
-	class="mx-auto max-w-7xl space-y-6 px-4 py-8 pb-24 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8"
+	class="mx-auto max-w-7xl space-y-6 px-4 pt-8 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8"
 >
 	<!-- ===================================================================== -->
 	<!-- 1단계: 페이지 헤더 & 액션 바 (도메인 액션 -> 새로고침 -> 관리자 홈) -->

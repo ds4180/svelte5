@@ -80,7 +80,7 @@
 	<title>{getSiteTitle('QR 코드 통합 스튜디오')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-7xl space-y-6 px-4 py-8 pb-24 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8">
+<div class="mx-auto max-w-7xl space-y-6 px-4 pt-8 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8">
 	<!-- 헤더 & 액션바 (QR 스캔 진입 시 모바일에서 승인 카드가 첫 화면에 바로 보이도록 컴팩트 표시) -->
 	<div class="flex flex-col gap-4 border-b-4 border-slate-900 pb-4 md:flex-row md:items-end md:justify-between md:pb-6 print:hidden {incomingToken ? 'hidden md:flex' : ''}">
 		<div>

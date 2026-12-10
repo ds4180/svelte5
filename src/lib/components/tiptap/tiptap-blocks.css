@@ -7,12 +7,16 @@
 	background-color: #ffffff;
 	padding: 1rem;
 	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+	min-width: 0;
+	overflow: hidden;
 }
 
 .tiptap-chart-canvas,
 [data-tiptap-chart] > .tiptap-chart-canvas {
 	height: 280px;
 	width: 100%;
+	min-width: 0;
+	overflow: hidden;
 	position: relative;
 }
 

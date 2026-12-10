@@ -130,7 +130,7 @@
 	<title>{getSiteTitle('안 읽은 글 모아보기')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-6xl space-y-6 px-4 py-6 pb-28 font-['Noto_Sans_KR','Outfit'] md:px-6 md:pb-12">
+<div class="mx-auto max-w-6xl space-y-6 px-4 pt-6 font-['Noto_Sans_KR','Outfit'] md:px-6">
 	<!-- 헤더 -->
 	<header class="flex flex-col justify-between gap-4 border-b-2 border-slate-900 pb-6 md:flex-row md:items-end md:border-b-4">
 		<div>

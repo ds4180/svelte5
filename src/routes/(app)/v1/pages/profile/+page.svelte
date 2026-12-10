@@ -132,7 +132,7 @@
 </svelte:head>
 
 <div
-	class="mx-auto max-w-7xl space-y-6 px-4 py-6 pb-28 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 md:pb-12 lg:px-8"
+	class="mx-auto max-w-7xl space-y-6 px-4 pt-6 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8"
 >
 	<!-- ===================================================================== -->
 	<!-- 1. 페이지 헤더 (표준 대시보드 스타일) -->

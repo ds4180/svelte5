@@ -68,10 +68,13 @@
 		containerClass = 'relative h-full min-h-[300px] w-full'
 	} = $props();
 
+	/** @type {HTMLDivElement | undefined} */
+	let containerElement = $state();
 	/** @type {HTMLCanvasElement | undefined} */
 	let canvasElement = $state();
 	/** @type {Chart | null} */
 	let myChart = null;
+	let containerReady = $state(false);
 
 	function destroyChartInstance() {
 		if (!myChart) return;
@@ -84,9 +87,53 @@
 		}
 	}
 
+	function hasValidContainerSize() {
+		if (!containerElement) return false;
+		const rect = containerElement.getBoundingClientRect();
+		return rect.width > 0 && rect.height > 0;
+	}
+
+	// 컨테이너 크기 확보 감지 및 레이아웃 변화(사이드바/CSS 지연 등) 시 차트 리사이즈
+	$effect(() => {
+		if (!containerElement) return;
+		let rafId = 0;
+
+		const syncSize = () => {
+			if (!containerElement?.isConnected) return;
+			const valid = hasValidContainerSize();
+			if (valid !== containerReady) {
+				containerReady = valid;
+			}
+			if (valid && myChart && canvasElement?.isConnected) {
+				try {
+					myChart.resize();
+				} catch {
+					// 언마운트 경합 시 무시
+				}
+			}
+		};
+
+		syncSize();
+
+		if (typeof ResizeObserver === 'undefined') {
+			return;
+		}
+
+		const observer = new ResizeObserver(() => {
+			if (rafId) cancelAnimationFrame(rafId);
+			rafId = requestAnimationFrame(syncSize);
+		});
+		observer.observe(containerElement);
+
+		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
+			observer.disconnect();
+		};
+	});
+
 	// 데이터, 옵션, 또는 차트 종류가 바뀔 때마다 차트 생성/업데이트
 	$effect(() => {
-		if (!canvasElement || !canvasElement.isConnected) return;
+		if (!canvasElement || !canvasElement.isConnected || !containerReady) return;
 
 		const nextType = $state.snapshot(type);
 		const nextData = cloneChartValue($state.snapshot(data));
@@ -128,7 +175,7 @@
 		}
 	});
 
-	// 웹폰트 로드 완료 후 캔버스 텍스트를 다시 그려 대체 폰트 고정 현상 방지
+	// 웹폰트 로드 완료 후 캔버스 치수 재계산 및 다시 그리기 (대체 폰트/초기 크기 고정 방지)
 	$effect(() => {
 		let cancelled = false;
 		if (typeof document !== 'undefined' && document.fonts?.ready) {
@@ -136,6 +183,7 @@
 				.then(() => {
 					if (!cancelled && myChart && canvasElement?.isConnected) {
 						try {
+							myChart.resize();
 							myChart.update('none');
 						} catch {
 							// 언마운트 경합 시 무시
@@ -149,7 +197,7 @@
 		};
 	});
 
-	// 언마운트 시 차트 인스턴스 안전 정리 (responsive: true 리사이즈는 Chart.js 자체 ResizeObserver가 rAF로 처리)
+	// 언마운트 시 차트 인스턴스 안전 정리
 	$effect(() => {
 		if (!canvasElement) return;
 		return () => {
@@ -158,6 +206,6 @@
 	});
 </script>
 
-<div class={containerClass}>
+<div bind:this={containerElement} class="min-w-0 overflow-hidden {containerClass}">
 	<canvas bind:this={canvasElement} role="img" aria-label={ariaLabel}></canvas>
 </div>

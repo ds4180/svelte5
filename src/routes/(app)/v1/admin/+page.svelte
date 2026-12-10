@@ -313,7 +313,7 @@
 </svelte:head>
 
 <div
-	class="animate-fade-in mx-auto max-w-7xl space-y-6 px-4 pb-20 font-['Outfit','Noto_Sans_KR'] md:space-y-12 md:pb-40"
+	class="animate-fade-in mx-auto max-w-7xl space-y-6 px-4 font-['Outfit','Noto_Sans_KR'] md:space-y-12"
 >
 	<!-- 📄 상단 로고 및 상태 -->
 	<div

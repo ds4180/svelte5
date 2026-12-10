@@ -49,13 +49,21 @@
 		dispatchWorkRatesLoading = true;
 		dispatchWorkRatesError = false;
 		try {
-			const res = await fastApi('GET', '/api/v1/admin/dispatch/work-rates?days=10', {}, { offline: false });
-			if (Array.isArray(res)) {
-				dispatchWorkRates = res;
-			} else {
-				dispatchWorkRatesError = true;
+			for (let attempt = 0; attempt < 2; attempt++) {
+				try {
+					const res = await fastApi('GET', '/api/v1/admin/dispatch/work-rates?days=10', {}, { offline: false });
+					if (Array.isArray(res)) {
+						dispatchWorkRates = res;
+						dispatchWorkRatesError = false;
+						return;
+					}
+				} catch {
+					// 1회 재시도 후 실패 처리
+				}
+				if (attempt === 0) {
+					await new Promise((r) => setTimeout(r, 1200));
+				}
 			}
-		} catch {
 			dispatchWorkRatesError = true;
 		} finally {
 			dispatchWorkRatesLoading = false;
@@ -454,7 +462,7 @@
 	};
 </script>
 
-<div class="mx-auto max-w-6xl space-y-6 pb-20 font-['Noto_Sans_KR','Outfit',sans-serif] text-slate-900 md:space-y-8 md:pb-8">
+<div class="mx-auto max-w-6xl space-y-6 font-['Noto_Sans_KR','Outfit',sans-serif] text-slate-900 md:space-y-8">
 	{#if userRole === 'DRIVER'}
 		<!-- 🚌 랭크 2: 기사 화면 (근무일 / 휴무일 브리핑) -->
 		{@const isTodayDayoff = Boolean(briefing?.today_dayoff)}
@@ -696,7 +704,7 @@
 		<!-- 📊 1. 상단 3대 관제 그래프 (처리율 도넛 · 주간 추이 · 유형별 현황) -->
 		<div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
 			<!-- 그래프 1: 전체 요청 처리율 -->
-			<div class="rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+			<div class="min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs">
 				<div class="mb-2 flex items-center justify-between">
 					<h2 class="text-sm font-black text-slate-900">전체 요청 처리율</h2>
 					{#if kanbanData.ready}
@@ -717,14 +725,16 @@
 						</span>
 					{/if}
 				</div>
-				<div class="relative h-48">
-					<Chart
-						type="doughnut"
-						data={rateChartData}
-						options={rateChartOptions}
-						containerClass="relative h-48 w-full"
-						ariaLabel="전체 요청 처리율"
-					/>
+				<div class="relative h-48 w-full overflow-hidden">
+					{#if kanbanData.ready}
+						<Chart
+							type="doughnut"
+							data={rateChartData}
+							options={rateChartOptions}
+							containerClass="relative h-48 w-full"
+							ariaLabel="전체 요청 처리율"
+						/>
+					{/if}
 					<div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-6">
 						{#if kanbanData.ready}
 							<span class="text-2xl font-black text-slate-900">{kanbanData.rate}%</span>
@@ -741,14 +751,14 @@
 			</div>
 
 			<!-- 그래프 2: 향후 10일(D+1 ~ D+10) 배차 작업률 -->
-			<div class="rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+			<div class="min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs">
 				<div class="mb-2 flex items-center justify-between">
 					<h2 class="text-sm font-black text-slate-900">배차 작업률</h2>
 					<span class="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-black text-blue-700">
 						D+1 ~ D+10{dispatchWorkRates?.[0]?.is_mock ? ' (예시)' : ''}
 					</span>
 				</div>
-				<div class="h-48">
+				<div class="h-48 w-full overflow-hidden">
 					{#if Array.isArray(dispatchWorkRates) && dispatchWorkRates.length > 0}
 						<Chart
 							type="bar"
@@ -777,21 +787,38 @@
 			</div>
 
 			<!-- 그래프 3: 요청 유형별 미처리 분포 -->
-			<div class="rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+			<div class="min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-xs">
 				<div class="mb-2 flex items-center justify-between">
 					<h2 class="text-sm font-black text-slate-900">현장 요청 · 지시 분포</h2>
 					<span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-black text-rose-700">
 						대기 {miniappStore.counts.TOTAL}건
 					</span>
 				</div>
-				<div class="h-48">
-					<Chart
-						type="bar"
-						data={categoryChartData}
-						options={categoryChartOptions}
-						containerClass="relative h-48 w-full"
-						ariaLabel="현장 요청 지시 분포"
-					/>
+				<div class="h-48 w-full overflow-hidden">
+					{#if miniappStore.countsLoaded}
+						<Chart
+							type="bar"
+							data={categoryChartData}
+							options={categoryChartOptions}
+							containerClass="relative h-48 w-full"
+							ariaLabel="현장 요청 지시 분포"
+						/>
+					{:else if miniappStore.error}
+						<div class="flex h-full flex-col items-center justify-center gap-2 text-center">
+							<span class="text-xs font-bold text-rose-600">현황 데이터를 불러오지 못했습니다.</span>
+							<button
+								type="button"
+								onclick={() => miniappStore.refresh()}
+								class="rounded-lg bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200"
+							>
+								다시 시도
+							</button>
+						</div>
+					{:else}
+						<div class="flex h-full items-center justify-center text-xs font-bold text-slate-400">
+							요청 분포 집계 중...
+						</div>
+					{/if}
 				</div>
 			</div>
 		</div>

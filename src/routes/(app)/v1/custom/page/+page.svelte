@@ -23,7 +23,7 @@
 	<title>공개 페이지 허브 | Jeju.live</title>
 </svelte:head>
 
-<div class="mx-auto max-w-7xl space-y-6 px-4 py-6 pb-28 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 md:pb-12 lg:px-8">
+<div class="mx-auto max-w-7xl space-y-6 px-4 pt-6 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8">
 	<!-- 헤더 섹션 (표준 디자인) -->
 	<div class="flex flex-col gap-4 border-b-2 border-slate-900 pb-6 md:flex-row md:items-end md:justify-between md:border-b-4 md:pb-8">
 		<div>

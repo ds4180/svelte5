@@ -11,6 +11,11 @@
 	import { toast } from '$lib/runes/toast.svelte';
 	import { getSiteTitle } from '$lib/config/site';
 	import { RANK_LEVELS } from '$lib/config/rank';
+	import {
+		PAGE_FOOTER_TEMPLATES,
+		getFooterTemplateMeta,
+		isFooterTemplateId
+	} from '$lib/config/pageFooterTemplates';
 	import { toLocalISOString } from '$lib/utils';
 	import { env } from '$env/dynamic/public';
 	import { publishEditorContentAssets } from '$lib/services/mediaService';
@@ -37,6 +42,7 @@
 		min_rank: 0,
 		is_active: true,
 		redirect_url: '',
+		footer_template: '',
 		footer_slug: '',
 		customOptions: /** @type {Array<{ key: string; value: string }>} */ ([]),
 		content: '',
@@ -51,12 +57,30 @@
 			min_rank: 0,
 			is_active: true,
 			redirect_url: '',
+			footer_template: '',
 			footer_slug: '',
 			customOptions: [],
 			content: '',
 			content_json: null
 		};
 		activeTab = 'create';
+	}
+
+	/**
+	 * @param {string} templateId
+	 * @param {Array<{ key: string; value: string }>} list
+	 */
+	function fillTemplateFields(templateId, list) {
+		const meta = getFooterTemplateMeta(templateId);
+		if (!meta) return list;
+		const existingKeys = new Set(list.map((item) => (item.key || '').trim()).filter(Boolean));
+		const next = [...list];
+		for (const field of meta.fields) {
+			if (!existingKeys.has(field.key)) {
+				next.push({ key: field.key, value: '' });
+			}
+		}
+		return next;
 	}
 
 	function addCreateCustomOption() {
@@ -95,12 +119,14 @@
 
 			/** @type {Record<string, any>} */
 			const createOptions = {};
-			if (createForm.footer_slug && createForm.footer_slug.trim()) {
+			if (createForm.footer_template && isFooterTemplateId(createForm.footer_template)) {
+				createOptions.footer_template = createForm.footer_template;
+			} else if (createForm.footer_slug && createForm.footer_slug.trim()) {
 				createOptions.footer_slug = createForm.footer_slug.trim();
 			}
 			for (const opt of createForm.customOptions || []) {
 				const k = (opt.key || '').trim();
-				if (k && k !== 'footer_slug') createOptions[k] = opt.value;
+				if (k && k !== 'footer_slug' && k !== 'footer_template') createOptions[k] = opt.value;
 			}
 
 			await api.adminCreatePage({
@@ -138,6 +164,7 @@
 		expired_at: '',
 		min_rank: 0,
 		is_active: true,
+		footer_template: '',
 		footer_slug: '',
 		customOptions: []
 	}));
@@ -147,6 +174,9 @@
 		published: pages.filter((p) => p.status === 'PUBLISHED').length,
 		draft: pages.filter((p) => p.status === 'DRAFT').length
 	});
+
+	let selectedCreateTpl = $derived(getFooterTemplateMeta(createForm.footer_template));
+	let selectedMetaTpl = $derived(getFooterTemplateMeta(metaForm.footer_template));
 
 	let usedFooterSlugs = $derived(
 		new Set(pages.map((p) => p.options?.footer_slug).filter(Boolean))
@@ -170,9 +200,10 @@
 		selectedPage = page;
 
 		const rawOpts = page.options && typeof page.options === 'object' ? page.options : {};
+		const footerTemplate = isFooterTemplateId(rawOpts.footer_template) ? rawOpts.footer_template : '';
 		const footerSlug = typeof rawOpts.footer_slug === 'string' ? rawOpts.footer_slug : '';
 		const customOpts = Object.entries(rawOpts)
-			.filter(([k]) => k !== 'footer_slug')
+			.filter(([k]) => k !== 'footer_slug' && k !== 'footer_template')
 			.map(([k, v]) => ({ key: k, value: v === null || v === undefined ? '' : String(v) }));
 
 		metaForm = {
@@ -185,6 +216,7 @@
 			expired_at: page.expired_at ? toLocalISOString(page.expired_at) : '',
 			min_rank: page.min_rank || 0,
 			is_active: page.is_active ?? true,
+			footer_template: footerTemplate,
 			footer_slug: footerSlug,
 			customOptions: customOpts
 		};
@@ -208,18 +240,21 @@
 			const payload = { ...metaForm };
 			delete payload.customOptions;
 			delete payload.footer_slug;
+			delete payload.footer_template;
 			if (!payload.published_at) payload.published_at = null;
 			if (!payload.expired_at) payload.expired_at = null;
 			if (!payload.redirect_url) payload.redirect_url = null;
 
 			/** @type {Record<string, any>} */
 			const nextOptions = {};
-			if (metaForm.footer_slug && metaForm.footer_slug.trim()) {
+			if (metaForm.footer_template && isFooterTemplateId(metaForm.footer_template)) {
+				nextOptions.footer_template = metaForm.footer_template;
+			} else if (metaForm.footer_slug && metaForm.footer_slug.trim()) {
 				nextOptions.footer_slug = metaForm.footer_slug.trim();
 			}
 			metaForm.customOptions.forEach((/** @type {{ key: string; value: any }} */ opt) => {
 				const k = (opt.key || '').trim();
-				if (k && k !== 'footer_slug') nextOptions[k] = opt.value;
+				if (k && k !== 'footer_slug' && k !== 'footer_template') nextOptions[k] = opt.value;
 			});
 			payload.options = nextOptions;
 
@@ -255,7 +290,7 @@
 	<title>{getSiteTitle('페이지 엔진 관리')}</title>
 </svelte:head>
 
-<div class="animate-fade-in mx-auto max-w-7xl space-y-8 px-4 py-8 pb-24 font-['Noto_Sans_KR','Outfit'] md:px-8">
+<div class="animate-fade-in mx-auto max-w-7xl space-y-8 px-4 pt-8 font-['Noto_Sans_KR','Outfit'] md:px-8">
 	<!-- ===================================================================== -->
 	<!-- 1. 페이지 헤더 & 우측 컨트롤 바 -->
 	<!-- ===================================================================== -->
@@ -491,28 +526,40 @@
 					<TiptapEditor bind:content={createForm.content} bind:content_json={createForm.content_json} slug={createForm.slug} />
 				</div>
 
-				<!-- 하단 Footer 연결 & JSONB 속성 -->
+				<!-- 하단 Footer 템플릿 선택 & JSONB 속성 -->
 				<div class="space-y-4 rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-4 sm:p-5">
 					<div class="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-end">
 						<div>
 							<label for="create-footer-select" class="mb-1.5 block text-xs font-black text-slate-700">
-								하단 Footer 페이지 연결 (선택)
+								하단 Footer 템플릿 선택 (선택)
 							</label>
 							<select
 								id="create-footer-select"
-								bind:value={createForm.footer_slug}
+								bind:value={createForm.footer_template}
 								class="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
 							>
 								<option value="">사용 안 함 (푸터 없음)</option>
-								{#each pages as fp (fp.id)}
-									<option value={fp.slug}>/{fp.slug} — {fp.title}</option>
+								{#each PAGE_FOOTER_TEMPLATES as tpl (tpl.id)}
+									<option value={tpl.id}>{tpl.label}</option>
 								{/each}
 							</select>
 						</div>
-						<p class="text-[11px] font-medium text-slate-500">
-							예: <code class="font-mono font-bold text-slate-700">footer01</code> 페이지를 먼저 만든 뒤,
-							여기서 선택하면 본문 하단에 푸터로 자동 결합됩니다.
-						</p>
+						<div class="space-y-1.5">
+							<p class="text-[11px] font-medium text-slate-500">
+								{selectedCreateTpl
+									? selectedCreateTpl.description
+									: '반응형이 보장된 3가지 고정 푸터 템플릿 중 하나를 선택하고 아래 JSONB 값으로 치환할 수 있습니다.'}
+							</p>
+							{#if selectedCreateTpl}
+								<button
+									type="button"
+									onclick={() => (createForm.customOptions = fillTemplateFields(selectedCreateTpl.id, createForm.customOptions))}
+									class="rounded-xl border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-black text-blue-700 transition hover:bg-blue-100"
+								>
+									+ 권장 치환 키 자동 채우기 ({selectedCreateTpl.fields.map((f) => f.key).join(', ')})
+								</button>
+							{/if}
+						</div>
 					</div>
 
 					<div class="space-y-2.5 border-t border-slate-200 pt-3">
@@ -654,7 +701,12 @@
 
 							<h3 class="text-xl font-black text-slate-900 tracking-tight">{p.title}</h3>
 							<p class="font-mono text-xs font-bold text-blue-600 mt-1 truncate">/v1/custom/page/{p.slug}</p>
-							{#if p.options?.footer_slug}
+							{#if p.options?.footer_template}
+								{@const tplMeta = getFooterTemplateMeta(p.options.footer_template)}
+								<span class="mt-2 inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+									Footer: {tplMeta ? tplMeta.label : p.options.footer_template}
+								</span>
+							{:else if p.options?.footer_slug}
 								<span class="mt-2 inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-700">
 									Footer: /{p.options.footer_slug}
 								</span>
@@ -818,22 +870,38 @@
 					/>
 				</div>
 
-				<!-- 하단 Footer 연결 + JSONB 커스텀 속성 -->
+				<!-- 하단 Footer 템플릿 선택 + JSONB 커스텀 속성 -->
 				<div class="space-y-4 pt-4 border-t-2 border-dashed border-slate-200">
 					<div>
 						<label for="meta-footer-select" class="block text-xs font-black text-slate-700 mb-1.5">
-							하단 Footer 페이지 연결 (<code class="font-mono text-blue-600">options.footer_slug</code>)
+							하단 Footer 템플릿 선택 (<code class="font-mono text-blue-600">options.footer_template</code>)
 						</label>
 						<select
 							id="meta-footer-select"
-							bind:value={metaForm.footer_slug}
+							bind:value={metaForm.footer_template}
 							class="w-full px-4 py-2.5 rounded-2xl border-2 border-slate-200 bg-white text-xs font-bold focus:border-blue-600 focus:outline-none transition"
 						>
 							<option value="">사용 안 함 (푸터 없음)</option>
-							{#each pages.filter((p) => p.slug !== metaForm.slug) as fp (fp.id)}
-								<option value={fp.slug}>/{fp.slug} — {fp.title}</option>
+							{#each PAGE_FOOTER_TEMPLATES as tpl (tpl.id)}
+								<option value={tpl.id}>{tpl.label}</option>
 							{/each}
 						</select>
+						{#if selectedMetaTpl}
+							<div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+								<p class="text-[11px] font-medium text-slate-500">{selectedMetaTpl.description}</p>
+								<button
+									type="button"
+									onclick={() => (metaForm.customOptions = fillTemplateFields(selectedMetaTpl.id, metaForm.customOptions))}
+									class="rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-black text-blue-700 transition hover:bg-blue-100"
+								>
+									+ 권장 키 채우기
+								</button>
+							</div>
+						{:else if metaForm.footer_slug}
+							<p class="mt-1.5 text-[11px] font-medium text-amber-700">
+								기존 페이지 연결(<code class="font-mono">/{metaForm.footer_slug}</code>)이 유지 중입니다. 템플릿을 선택하면 고정 반응형 템플릿으로 전환됩니다.
+							</p>
+						{/if}
 					</div>
 
 					<div class="flex items-center justify-between">

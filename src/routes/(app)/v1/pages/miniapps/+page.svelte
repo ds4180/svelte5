@@ -163,7 +163,7 @@
 	<title>미니앱 통합 허브 | jeju.live</title>
 </svelte:head>
 
-<div class="mx-auto w-full max-w-5xl px-3 py-6 font-['Noto_Sans_KR','Outfit'] md:px-6 md:py-10 pb-36 min-w-0">
+<div class="mx-auto w-full max-w-5xl px-3 pt-6 font-['Noto_Sans_KR','Outfit'] md:px-6 md:pt-10 min-w-0">
 	<!-- ===================================================================== -->
 	<!-- 1. 페이지 헤더 & 실시간 동기화 상태 -->
 	<!-- ===================================================================== -->

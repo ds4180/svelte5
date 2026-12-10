@@ -464,7 +464,7 @@
 	<title>{getSiteTitle('파일 업로드 (SvelteKit 청크 테스트)')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl space-y-6 px-4 pb-24 md:px-6">
+<div class="mx-auto max-w-5xl space-y-6 px-4 md:px-6">
 	<!-- 헤더 -->
 	<div class="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
 		<div>

@@ -2,7 +2,7 @@
 	/**
 	 * @file (app)/v1/app/board/+page.svelte
 	 * @description 게시판 인스턴스 카탈로그 허브 (/v1/app/board)
-	 *              표준 대시보드 레이아웃 & 모바일 하단 퀵메뉴 여백(pb-28 md:pb-12) 적용
+	 * 표준 대시보드 레이아웃 & 모바일 하단 퀵메뉴 여백() 적용
 	 */
 	import { onMount } from 'svelte';
 	import * as api from '$lib/api/admin';
@@ -53,7 +53,7 @@
 	<title>{getSiteTitle('게시판 허브')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-7xl space-y-6 px-4 py-6 pb-28 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 md:pb-12 lg:px-8">
+<div class="mx-auto max-w-7xl space-y-6 px-4 pt-6 font-['Noto_Sans_KR','Outfit'] md:space-y-8 md:px-6 lg:px-8">
 	<!-- 헤더 섹션 (표준 대시보드 레이아웃) -->
 	<header class="flex flex-col justify-between gap-4 border-b-2 border-slate-900 pb-6 md:flex-row md:items-end md:border-b-4 md:pb-8">
 		<div>

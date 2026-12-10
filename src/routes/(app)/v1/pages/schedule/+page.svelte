@@ -209,7 +209,7 @@
     });
 </script>
 
-<div class="mx-auto flex min-h-screen max-w-7xl flex-col gap-8 px-4 py-6 pb-32 font-['Noto_Sans_KR','Outfit'] md:px-6 lg:px-8">
+<div class="mx-auto flex max-w-7xl flex-col gap-8 px-4 pt-6 font-['Noto_Sans_KR','Outfit'] md:px-6 lg:px-8">
     <!-- 상단 헤더 섹션 (전면 한글화 + 모던 대시보드 헤더) -->
     <header class="flex flex-col justify-between gap-4 border-b-2 border-slate-900 pb-6 md:flex-row md:items-end md:border-b-4">
         <div>

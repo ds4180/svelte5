@@ -346,7 +346,7 @@
 	<title>{getSiteTitle('파일·사진 관리')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-7xl space-y-5 sm:space-y-8 px-3 sm:px-4 pb-24 font-['Outfit','Noto_Sans_KR'] md:px-8 overflow-x-hidden">
+<div class="mx-auto max-w-7xl space-y-5 sm:space-y-8 px-3 sm:px-4 font-['Outfit','Noto_Sans_KR'] md:px-8 overflow-x-hidden">
 	<!-- 🏛️ 모던 엔터프라이즈 통합 헤더 -->
 	<header class="flex flex-col items-start justify-between gap-4 sm:gap-6 border-b-2 sm:border-b-4 border-slate-900 pb-5 sm:pb-8 md:flex-row md:items-end">
 		<div class="min-w-0 w-full md:w-auto">

@@ -1605,7 +1605,7 @@
 	<title>모바일 하드웨어 종합 시험 센터 | jeju.live Core</title>
 </svelte:head>
 
-<div class="mx-auto max-w-6xl space-y-8 px-4 py-8 font-['Noto_Sans_KR','Outfit'] md:px-6 lg:px-8 pb-32">
+<div class="mx-auto max-w-6xl space-y-8 px-4 pt-8 font-['Noto_Sans_KR','Outfit'] md:px-6 lg:px-8">
 	<!-- ===================================================================== -->
 	<!-- 1. 페이지 헤더 -->
 	<!-- ===================================================================== -->

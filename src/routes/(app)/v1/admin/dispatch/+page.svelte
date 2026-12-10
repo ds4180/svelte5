@@ -609,7 +609,7 @@
 {/snippet}
 
 <div
-	class="mx-auto w-full max-w-[1800px] space-y-4 px-1 py-4 pb-20 font-['Noto_Sans_KR','Outfit'] sm:px-2 md:space-y-6 md:px-3 md:py-6 lg:px-4"
+	class="mx-auto w-full max-w-[1800px] space-y-4 px-1 pt-4 font-['Noto_Sans_KR','Outfit'] sm:px-2 md:space-y-6 md:px-3 md:pt-6 lg:px-4"
 >
 	<!-- 1. 헤더 & 액션 바 -->
 	<div

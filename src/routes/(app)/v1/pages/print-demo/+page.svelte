@@ -125,7 +125,7 @@
 	</style>`}
 </svelte:head>
 
-<div class="mx-auto max-w-6xl space-y-6 pb-20 font-['Noto_Sans_KR','Outfit',sans-serif] md:pb-8 print:max-w-none print:space-y-4 print:pb-0">
+<div class="mx-auto max-w-6xl space-y-6 font-['Noto_Sans_KR','Outfit',sans-serif] print:max-w-none print:space-y-4">
 	<!-- 🎛️ 화면 전용 인쇄 옵션 컨트롤러 (인쇄 시 숨김) -->
 	<section class="rounded-3xl border-2 border-slate-900 bg-white p-5 shadow-md md:p-6 print:hidden">
 		<div class="flex flex-col justify-between gap-4 border-b border-slate-200 pb-4 md:flex-row md:items-center">

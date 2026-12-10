@@ -103,7 +103,7 @@
 	);
 </script>
 
-<div class="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
+<div class="mx-auto max-w-4xl space-y-6 px-4 pt-4 md:px-6 md:pt-6">
 	<div class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
 		<div class="flex flex-wrap items-center justify-between gap-4">
 			<div>

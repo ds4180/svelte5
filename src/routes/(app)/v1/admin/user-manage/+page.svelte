@@ -219,7 +219,7 @@
 	<title>{getSiteTitle('사용자 랭크 관리')}</title>
 </svelte:head>
 
-<div class="animate-fade-in mx-auto max-w-7xl space-y-8 px-4 py-8 pb-24 font-['Noto_Sans_KR','Outfit'] md:px-8">
+<div class="animate-fade-in mx-auto max-w-7xl space-y-8 px-4 pt-8 font-['Noto_Sans_KR','Outfit'] md:px-8">
 	<!-- 🏛️ 모던 엔터프라이즈 통합 헤더 -->
 	<header class="flex flex-col items-start justify-between gap-6 border-b-4 border-slate-900 pb-8 md:flex-row md:items-end">
 		<div>

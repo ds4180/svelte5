@@ -19,7 +19,7 @@
 </script>
 
 <div
-	class="animate-fade-in mx-auto max-w-5xl space-y-12 px-4 pb-40 font-['Noto_Sans_KR','Outfit'] md:px-8"
+	class="animate-fade-in mx-auto max-w-5xl space-y-12 px-4 font-['Noto_Sans_KR','Outfit'] md:px-8"
 >
 	<!-- Header Section -->
 	<div

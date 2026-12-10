@@ -67,7 +67,7 @@
 	}
 </script>
 
-<div class="mx-auto max-w-5xl space-y-8 px-4 pb-20 font-['Outfit'] md:px-8">
+<div class="mx-auto max-w-5xl space-y-8 px-4 font-['Outfit'] md:px-8">
 	<!-- Header -->
 	<header class="flex flex-col items-start justify-between gap-6 border-b-4 border-black pb-8 md:flex-row md:items-end">
 		<div>

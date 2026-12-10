@@ -712,7 +712,7 @@
 		</div>
 	{/if}
 
-	<div class="mx-auto max-w-5xl space-y-8 pb-20">
+	<div class="mx-auto max-w-5xl space-y-8">
 		{#if !boardSlug}
 			<div
 				class="flex h-[50vh] flex-col items-center justify-center gap-6 rounded-3xl border-2 border-slate-200 bg-white p-10 text-center shadow-sm"

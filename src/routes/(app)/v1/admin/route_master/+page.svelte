@@ -376,7 +376,7 @@
 	<title>노선 마스터 관리 | {getSiteTitle()}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+<div class="mx-auto max-w-7xl space-y-6 px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">
 	<!-- 1. 헤더 -->
 	<header
 		class="flex flex-col gap-4 rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between"

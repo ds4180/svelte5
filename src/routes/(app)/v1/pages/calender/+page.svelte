@@ -248,7 +248,7 @@
 	<title>{getSiteTitle('통합 캘린더')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-7xl space-y-5 px-4 py-4 sm:py-8 pb-28 font-['Noto_Sans_KR','Outfit'] md:px-8">
+<div class="mx-auto max-w-7xl space-y-5 px-4 pt-4 sm:pt-8 font-['Noto_Sans_KR','Outfit'] md:px-8">
 	<!-- ===================================================================== -->
 	<!-- 1. 페이지 상단 헤더 및 모드·연속선 위치 전환 컨트롤 -->
 	<!-- ===================================================================== -->

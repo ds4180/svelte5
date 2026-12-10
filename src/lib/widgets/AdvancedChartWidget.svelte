@@ -41,8 +41,10 @@
 		height?: number;
 	} = $props();
 
+	let chartContainerEl: HTMLDivElement | undefined = $state();
 	let canvasEl: HTMLCanvasElement | undefined = $state();
 	let chartInstance: Chart | null = null;
+	let containerReady = $state(false);
 	let showTable = $state(false);
 
 	const activePreset = $derived(ADVANCED_CHART_PRESETS[preset] || ADVANCED_CHART_PRESETS['dual-axis-ops']);
@@ -508,7 +510,48 @@
 	}
 
 	$effect(() => {
-		if (!canvasEl || showTable) {
+		if (!chartContainerEl || showTable) {
+			containerReady = false;
+			return;
+		}
+		let rafId = 0;
+
+		const syncSize = () => {
+			if (!chartContainerEl?.isConnected) return;
+			const rect = chartContainerEl.getBoundingClientRect();
+			const valid = rect.width > 0 && rect.height > 0;
+			if (valid !== containerReady) {
+				containerReady = valid;
+			}
+			if (valid && chartInstance && canvasEl?.isConnected) {
+				try {
+					chartInstance.resize();
+				} catch {
+					// 언마운트 경합 시 무시
+				}
+			}
+		};
+
+		syncSize();
+
+		if (typeof ResizeObserver === 'undefined') {
+			return;
+		}
+
+		const observer = new ResizeObserver(() => {
+			if (rafId) cancelAnimationFrame(rafId);
+			rafId = requestAnimationFrame(syncSize);
+		});
+		observer.observe(chartContainerEl);
+
+		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
+			observer.disconnect();
+		};
+	});
+
+	$effect(() => {
+		if (!canvasEl || !canvasEl.isConnected || showTable || !containerReady) {
 			if (chartInstance) {
 				chartInstance.destroy();
 				chartInstance = null;
@@ -532,9 +575,30 @@
 			}
 		};
 	});
+
+	$effect(() => {
+		let cancelled = false;
+		if (typeof document !== 'undefined' && document.fonts?.ready) {
+			document.fonts.ready
+				.then(() => {
+					if (!cancelled && chartInstance && canvasEl?.isConnected) {
+						try {
+							chartInstance.resize();
+							chartInstance.update('none');
+						} catch {
+							// 언마운트 경합 시 무시
+						}
+					}
+				})
+				.catch(() => {});
+		}
+		return () => {
+			cancelled = true;
+		};
+	});
 </script>
 
-<div class="not-prose my-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+<div class="not-prose my-5 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
 	<div class="mb-4 flex flex-wrap items-start justify-between gap-3">
 		<div>
 			<div class="flex flex-wrap items-center gap-2">
@@ -608,7 +672,11 @@
 			</table>
 		</div>
 	{:else}
-		<div class="relative w-full" style="height: {resolvedHeight}px;">
+		<div
+			bind:this={chartContainerEl}
+			class="relative w-full min-w-0 overflow-hidden"
+			style="height: {resolvedHeight}px;"
+		>
 			<canvas bind:this={canvasEl} aria-label={resolvedTitle}></canvas>
 		</div>
 	{/if}

@@ -408,7 +408,7 @@
 </svelte:head>
 
 <div
-	class="animate-fade-in mx-auto max-w-7xl space-y-8 px-4 py-8 pb-24 font-['Noto_Sans_KR','Outfit'] md:px-8"
+	class="animate-fade-in mx-auto max-w-7xl space-y-8 px-4 pt-8 font-['Noto_Sans_KR','Outfit'] md:px-8"
 >
 	<!-- ===================================================================== -->
 	<!-- 1. 페이지 헤더 & 우측 컨트롤 바 -->

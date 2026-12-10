@@ -244,7 +244,7 @@
 	<title>{getSiteTitle('접속 기록·감사 로그')}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 md:p-8 pb-20">
+<div class="mx-auto max-w-7xl space-y-6 px-4 pt-4 sm:px-6 sm:pt-6 md:px-8 md:pt-8">
 	<!-- 1. 통합 관리자 헤더 & 실시간 컨트롤 바 -->
 	<header class="flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
 		<div>

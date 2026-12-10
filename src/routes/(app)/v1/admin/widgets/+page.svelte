@@ -311,7 +311,7 @@
 	<title>{getSiteTitle('위젯 레지스트리')}</title>
 </svelte:head>
 
-<div class="animate-fade-in mx-auto max-w-7xl space-y-8 px-4 py-8 pb-24 font-['Noto_Sans_KR','Outfit'] md:px-8">
+<div class="animate-fade-in mx-auto max-w-7xl space-y-8 px-4 pt-8 font-['Noto_Sans_KR','Outfit'] md:px-8">
 	<!-- ===================================================================== -->
 	<!-- [1단계] 페이지 헤더 & 우측 액션바 (템플릿 고정 순서 준수)             -->
 	<!-- ===================================================================== -->
